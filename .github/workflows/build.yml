@@ -12,6 +12,11 @@ jobs:
   apk:
     runs-on: ubuntu-latest
     timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        # Release is org.telegram.messenger, the package the server hands out; Debug is the .beta one
+        variant: [Release, Debug]
     steps:
       - uses: actions/checkout@v4
       - name: Fetch the Java submodules
@@ -45,10 +50,47 @@ jobs:
       - name: Build
         run: |
           export CHAQUOPY_PYTHON="$(which python3.11)"
-          bash ./gradlew :TMessagesProj_App:assembleAfatDebug -PprebuiltNative --no-daemon --console=plain \
+          bash ./gradlew :TMessagesProj_App:assembleAfat${{ matrix.variant }} -PprebuiltNative --no-daemon --console=plain \
             -Dorg.gradle.jvmargs='-Xmx4500m -XX:MaxMetaspaceSize=1g' -Pkotlin.compiler.execution.strategy=in-process
       - uses: actions/upload-artifact@v4
         with:
-          name: Yologram-arm64
+          name: Yologram-${{ matrix.variant }}
           path: TMessagesProj_App/build/outputs/apk/**/*.apk
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mapping-${{ matrix.variant }}
+          path: TMessagesProj_App/build/outputs/mapping/**/mapping.txt
+          if-no-files-found: ignore
+
+  smoke:
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Yologram-Release
+          path: new
+      - name: Get the published version
+        run: curl -fsSL https://yologram.pyfold.org/update/app.apk -o old.apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          ram-size: 3072M
+          disable-animations: false
+          script: bash Tools/smoke-test.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke
+          path: smoke/

@@ -1,0 +1,54 @@
+name: Build APK
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch the Java submodules
+        run: |
+          git submodule update --init --depth 1 TMessagesProj_Modules/media TMessagesProj_Modules/jlatexmath
+          mkdir -p TMessagesProj_Modules/media/libraries/test_data
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: gradle/actions/setup-gradle@v4
+      # Native code takes hours to compile, so the ready libraries come from the "native-libs" release.
+      # After a change in TMessagesProj/jni build them on a computer and replace the file in that release.
+      - name: Get the native libraries
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download native-libs -p jniLibs.tar.gz
+          tar xzf jniLibs.tar.gz -C TMessagesProj
+          ls -l TMessagesProj/jniLibs/arm64-v8a
+      - name: Write local.properties
+        env:
+          API_ID: ${{ secrets.NULLGRAM_API_ID }}
+          API_HASH: ${{ secrets.NULLGRAM_API_HASH }}
+        run: |
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+          if [ -n "$API_ID" ]; then printf 'NULLGRAM_API_ID=%s\nNULLGRAM_API_HASH=%s\n' "$API_ID" "$API_HASH" >> local.properties; fi
+      - name: Build
+        run: |
+          export CHAQUOPY_PYTHON="$(which python3.11)"
+          bash ./gradlew :TMessagesProj_App:assembleAfatDebug -PprebuiltNative --no-daemon --console=plain \
+            -Dorg.gradle.jvmargs='-Xmx4500m -XX:MaxMetaspaceSize=1g' -Pkotlin.compiler.execution.strategy=in-process
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Yologram-arm64
+          path: TMessagesProj_App/build/outputs/apk/**/*.apk
+          if-no-files-found: error

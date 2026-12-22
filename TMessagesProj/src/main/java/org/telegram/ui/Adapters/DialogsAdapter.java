@@ -450,6 +450,44 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
         }
     }
 
+    public static final int JOIN_TOP = 1, JOIN_BOTTOM = 2;
+
+    /** Which sides of a row touch another row of the same block: the archive, pinned chats and the rest are separate blocks. */
+    public int joins(int position) {
+        final int block = block(position);
+        return block < 0 ? 0 : (block(position - 1) == block ? JOIN_TOP : 0) | (block(position + 1) == block ? JOIN_BOTTOM : 0);
+    }
+
+    private int block(int position) {
+        if (position < 0 || position >= itemInternals.size()) {
+            return -1;
+        }
+        final ItemInternal item = itemInternals.get(position);
+        if (item.viewType != VIEW_TYPE_DIALOG || item.dialog == null) {
+            return -1;
+        }
+        if (item.dialog instanceof TLRPC.TL_dialogFolder) {
+            return 0;
+        }
+        if (dialogsType == 7 || dialogsType == 8) {
+            final MessagesController.DialogFilter filter = MessagesController.getInstance(currentAccount).selectedDialogFilter[dialogsType == 8 ? 1 : 0];
+            return filter != null && filter.pinnedDialogs.indexOfKey(item.dialog.id) >= 0 ? 1 : 2;
+        }
+        return item.dialog.pinned ? 1 : 2;
+    }
+
+    /** Rows that stayed in place may have got other neighbours. */
+    private void updateJoins() {
+        if (recyclerListView == null) {
+            return;
+        }
+        for (int i = 0; i < recyclerListView.getChildCount(); i++) {
+            if (recyclerListView.getChildAt(i) instanceof DialogCell) {
+                ((DialogCell) recyclerListView.getChildAt(i)).checkJoins();
+            }
+        }
+    }
+
     public Object getItem(int i) {
         if (i < 0 || i >= itemInternals.size()) {
             return null;
@@ -590,6 +628,7 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
             }
             itemInternals = newItems;
             result.dispatchUpdatesTo(this);
+            AndroidUtilities.runOnUIThread(this::updateJoins); // positions are known after the layout
         } else {
             Utilities.searchQueue.postRunnable(() -> {
                 DiffUtil.DiffResult result = DiffUtil.calculateDiff(callback);
@@ -897,7 +936,7 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
         }
         final RecyclerView.LayoutParams itemParams = new RecyclerView.LayoutParams(RecyclerView.LayoutParams.MATCH_PARENT, viewType == VIEW_TYPE_EMPTY || viewType == VIEW_TYPE_ARCHIVE_FULLSCREEN ? RecyclerView.LayoutParams.MATCH_PARENT : RecyclerView.LayoutParams.WRAP_CONTENT);
         if (viewType == VIEW_TYPE_DIALOG && org.telegram.ui.ActionBar.MaterialYou.isEnabled()) {
-            itemParams.setMargins(AndroidUtilities.dp(8), AndroidUtilities.dp(2 + org.telegram.ui.ActionBar.MaterialYou.density()), AndroidUtilities.dp(8), AndroidUtilities.dp(2 + org.telegram.ui.ActionBar.MaterialYou.density()));
+            itemParams.setMargins(AndroidUtilities.dp(8), AndroidUtilities.dp(1 + org.telegram.ui.ActionBar.MaterialYou.density()), AndroidUtilities.dp(8), AndroidUtilities.dp(1 + org.telegram.ui.ActionBar.MaterialYou.density()));
         }
         view.setLayoutParams(itemParams);
         return new RecyclerListView.Holder(view);

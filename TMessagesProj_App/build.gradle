@@ -186,6 +186,6 @@ apply plugin: 'com.google.gms.google-services'
 chaquopy {
     defaultConfig {
         version = "3.11"
-        buildPython("/opt/homebrew/opt/python@3.11/bin/python3.11")
+        buildPython(System.getenv("CHAQUOPY_PYTHON") ?: "/opt/homebrew/opt/python@3.11/bin/python3.11")
     }
 }

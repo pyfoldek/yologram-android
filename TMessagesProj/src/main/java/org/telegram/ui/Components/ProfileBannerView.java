@@ -101,7 +101,12 @@ public class ProfileBannerView extends FrameLayout implements NotificationCenter
     };
     private String currentKey;
 
+    private boolean compact;
+
     private void apply(Bitmap bmp) {
+        if (compact != (currentKey == null)) {
+            requestLayout();
+        }
         bitmap = bmp;
         shader = bmp != null ? new BitmapShader(bmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP) : null;
         imagePaint.setShader(shader);
@@ -186,7 +191,8 @@ public class ProfileBannerView extends FrameLayout implements NotificationCenter
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         final int width = MeasureSpec.getSize(widthMeasureSpec);
         final int inner = Math.max(0, width - dp(16));
-        final int height = Math.min(dp(240), Math.max(dp(120), inner * 7 / 16)) + dp(16);
+        compact = currentKey == null; // no photo: a row with the offer, not an empty frame of the photo's size
+        final int height = (compact ? dp(52) : Math.min(dp(240), Math.max(dp(120), inner * 7 / 16))) + dp(16);
         super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY));
     }
 

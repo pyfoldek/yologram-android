@@ -81,7 +81,7 @@ public class NullgramSettingsActivity extends BaseFragment {
     }
 
     private static final int C_ENABLED = 1, C_AMOLED = 2, C_GHOST = 4, C_KEEP_DELETED = 5,
-        C_EDIT_HISTORY = 6, C_SAVE_DISAPPEARING = 7, C_WS_PROXY = 8, C_FAST_DOWNLOADS = 9, C_NO_ADS = 10, C_CLEAN_LINKS = 11, C_HIDE_STORIES = 12, C_NO_SWIPE_REPLY = 13, C_HIDE_PHONE = 14, C_CONFIRM_CALLS = 15, C_SCREEN_GUARD = 16, C_DIAGNOSTICS = 17, C_HIDE_NOTIF_TEXT = 19, C_ANIMATIONS = 30, C_FAST_MODE = 31, C_SNOW = 32, C_MOTION = 33, C_WINTER_ICONS = 34, C_SHOW_BADGE = 35, C_STRIP_EXIF = 36, C_MOTION_ALWAYS = 37, C_SHOW_IDS = 38, C_FREE_TRANSLATE = 50, C_ROUND_BACK = 51, C_SYSTEM_EMOJI = 52, C_VOICE_HQ = 53, C_VOICE_NS = 54, C_VOICE_AGC = 55, C_CAMERA_FRONT = 56, C_CAMERA_GRID = 57, C_WALLPAPER_COLOR = 58;
+        C_EDIT_HISTORY = 6, C_SAVE_DISAPPEARING = 7, C_WS_PROXY = 8, C_FAST_DOWNLOADS = 9, C_NO_ADS = 10, C_CLEAN_LINKS = 11, C_HIDE_STORIES = 12, C_NO_SWIPE_REPLY = 13, C_HIDE_PHONE = 14, C_CONFIRM_CALLS = 15, C_SCREEN_GUARD = 16, C_DIAGNOSTICS = 17, C_HIDE_NOTIF_TEXT = 19, C_ANIMATIONS = 30, C_FAST_MODE = 31, C_SNOW = 32, C_MOTION = 33, C_WINTER_ICONS = 34, C_SHOW_BADGE = 35, C_STRIP_EXIF = 36, C_MOTION_ALWAYS = 37, C_SHOW_IDS = 38, C_FREE_TRANSLATE = 50, C_ROUND_BACK = 51, C_SYSTEM_EMOJI = 52, C_VOICE_HQ = 53, C_VOICE_NS = 54, C_VOICE_AGC = 55, C_CAMERA_FRONT = 56, C_CAMERA_GRID = 57, C_WALLPAPER_COLOR = 58, C_UNDO_SEND = 59;
     private static final int B_WALLPAPER = 20, B_TOOLS_INFO = 21, B_HOME_WP = 22, B_HOME_WP_OFF = 23, B_UPDATE = 24, B_SET_PIN = 40, B_LOCK_NOW = 41, B_SET_DECOY = 42, B_ICON_IMPORT = 43, B_ICON_RESET = 44, B_PLUGIN_IMPORT = 45, B_CAMERA = 46, B_CATALOG = 47, B_BACKUP = 48, B_RESTORE = 49, B_CONFIRM = 60;
     private static final int REQ_ICON_PACK = 4431, REQ_PLUGIN = 4432, REQ_RESTORE = 4433;
     private final ArrayList<String> pluginFiles = new ArrayList<>();
@@ -656,6 +656,7 @@ public class NullgramSettingsActivity extends BaseFragment {
                 footer("Uses the motion sensor only while the app is open.", "Использует датчик движения только пока приложение открыто.");
                 items.add(new Item(VT_HEADER, 0, ru("Behaviour", "Поведение")));
                 check(C_ANIMATIONS, "Springy touch animations", "Пружинящие анимации касаний", "Chats and settings rows bounce when pressed", "Строки чатов и настроек пружинят при нажатии");
+                check(C_UNDO_SEND, "Undo sending", "Отмена отправки", "A text waits 5 seconds and can be taken back; it leaves at once if you send more or close the chat", "Текст ждёт 5 секунд, и его можно вернуть; уходит сразу, если отправить ещё или закрыть чат");
                 check(C_NO_SWIPE_REPLY, "Disable swipe to reply", "Отключить свайп-ответ", "No accidental replies while scrolling", "Нет случайных ответов при прокрутке");
                 check(C_HIDE_STORIES, "Hide stories bar", "Скрыть истории", "Removes the stories row from the chat list", "Убирает ряд историй над списком чатов");
                 check(C_FREE_TRANSLATE, "Translate without Premium", "Перевод без Premium", "Translating a chat sends its text to Google Translate", "Перевод чата отправляет его текст в Google Переводчик");
@@ -815,6 +816,7 @@ public class NullgramSettingsActivity extends BaseFragment {
             case C_FAST_DOWNLOADS: return NullgramConfig.fastDownloads();
             case C_NO_ADS: return NullgramConfig.noAds();
             case C_HIDE_STORIES: return NullgramConfig.hideStories();
+            case C_UNDO_SEND: return NullgramConfig.undoSend();
             case C_NO_SWIPE_REPLY: return NullgramConfig.noSwipeReply();
             case C_HIDE_PHONE: return NullgramConfig.hidePhone();
             case C_CONFIRM_CALLS: return NullgramConfig.confirmCalls();
@@ -888,6 +890,7 @@ public class NullgramSettingsActivity extends BaseFragment {
             case C_FAST_DOWNLOADS: NullgramConfig.setFastDownloads(v); break;
             case C_NO_ADS: NullgramConfig.setNoAds(v); break;
             case C_HIDE_STORIES: NullgramConfig.setHideStories(v); break;
+            case C_UNDO_SEND: NullgramConfig.setUndoSend(v); break;
             case C_NO_SWIPE_REPLY: NullgramConfig.setNoSwipeReply(v); break;
             case C_HIDE_PHONE: NullgramConfig.setHidePhone(v); break;
             case C_CONFIRM_CALLS: NullgramConfig.setConfirmCalls(v); break;

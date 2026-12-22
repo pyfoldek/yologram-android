@@ -1541,6 +1541,10 @@ public class RecyclerView extends ViewGroup implements ScrollingView,
         if (removed) {
             final ViewHolder viewHolder = getChildViewHolderInt(view);
             mRecycler.unscrapView(viewHolder);
+            if (viewHolder.isTmpDetached() && view.getParent() == null) {
+                // a layout pass detached the view and never put it back: finish the detach, or recycling it throws
+                removeDetachedView(view, false);
+            }
             mRecycler.recycleViewHolderInternal(viewHolder);
             if (DEBUG) {
                 Log.d(TAG, "after removing animated view: " + view + ", " + this);

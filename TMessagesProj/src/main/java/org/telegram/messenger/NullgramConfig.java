@@ -11,8 +11,15 @@ public class NullgramConfig {
 
     public static final int SEASON_OFF = 0, SEASON_NEW_YEAR = 1, SEASON_HALLOWEEN = 2;
 
+    private static volatile SharedPreferences cached;
+
+    /** Read on every message and list row: skips the context's file lookup and lock. */
     private static SharedPreferences prefs() {
-        return ApplicationLoader.applicationContext.getSharedPreferences(PREFS, 0);
+        SharedPreferences p = cached;
+        if (p == null) {
+            cached = p = ApplicationLoader.applicationContext.getSharedPreferences(PREFS, 0);
+        }
+        return p;
     }
 
     public static boolean noAds() {
@@ -118,6 +125,8 @@ public class NullgramConfig {
     public static void setHidePhone(boolean v) { flag("hide_phone", v, true); }
     public static boolean confirmCalls() { return flag("confirm_calls", false); }
     public static void setConfirmCalls(boolean v) { flag("confirm_calls", v, true); }
+    public static boolean undoSend() { return flag("undo_send", false); }
+    public static void setUndoSend(boolean v) { flag("undo_send", v, true); }
     public static boolean screenGuard() { return flag("screen_guard", false); }
 
     public static boolean hideNotificationText() { return flag("hide_notification_text", false); }

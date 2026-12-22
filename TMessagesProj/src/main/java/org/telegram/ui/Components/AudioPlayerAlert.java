@@ -1115,7 +1115,11 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
         };
         castAvailable = true;
         try {
-            castItemButton.setRouteSelector(CastContext.getSharedInstance(context).getMergedSelector());
+            final CastContext castContext = org.telegram.ui.CastSync.castContext(context);
+            castAvailable = castContext != null;
+            if (castAvailable) {
+                castItemButton.setRouteSelector(castContext.getMergedSelector());
+            }
         } catch (Exception e) {
             FileLog.e(e);
             castAvailable = false;

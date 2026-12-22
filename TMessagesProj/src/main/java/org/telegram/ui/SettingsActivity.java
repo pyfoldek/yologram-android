@@ -114,6 +114,7 @@ import org.telegram.ui.Components.IconBackgroundColors;
 import org.telegram.ui.Components.ImageUpdater;
 import org.telegram.ui.Components.ItemOptions;
 import org.telegram.ui.Components.LayoutHelper;
+import org.telegram.ui.Components.QuickTiles;
 import org.telegram.ui.Components.LinkSpanDrawable;
 import org.telegram.ui.Components.Paint.PersistColorPalette;
 import org.telegram.ui.Gifts.GiftRecipientSheet;
@@ -173,6 +174,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     private ImageLocation uploadingImageLocation;
 
     private FrameLayout topView;
+    private QuickTiles quickTiles;
     private FrameLayout avatarContainer;
     private FrameLayout avatarTouchView;
     private ProfileGooeyView avatarGooey;
@@ -357,6 +359,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         imageUpdater.setDelegate(this);
 
         topView = new FrameLayout(context);
+        quickTiles = new QuickTiles(context);
 
         // the avatar is drawn above the list, where it can hide into the camera cutout as in the profile;
         // this view in the list takes its touches, its place and its press scale
@@ -795,17 +798,26 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             items.add(UItem.asShadow(null));
         }
 
+        if (MaterialYou.isEnabled()) {
+            if (quickTiles != null) {
+                quickTiles.refresh();
+                items.add(UItem.asCustomShadow(quickTiles, QuickTiles.HEIGHT_DP));
+            }
+            items.add(UItem.asHeader(MaterialYou.s("You and the look", "Ты и оформление")));
+        }
         items.add(SettingCell.Factory.of(1, IconBackgroundColors.BLUE.top, IconBackgroundColors.BLUE.bottom, R.drawable.settings_account, getString(R.string.SettingsAccount), getString(R.string.SettingsAccountInfo)));
         items.add(SettingCell.Factory.of(2, IconBackgroundColors.ORANGE.top, IconBackgroundColors.ORANGE.bottom, R.drawable.settings_chat, getString(R.string.SettingsChat), getString(R.string.SettingsChatInfo)));
         items.add(SettingCell.Factory.of(90, IconBackgroundColors.PURPLE.top, IconBackgroundColors.PURPLE.bottom, R.drawable.msg_colors, "Yologram", MaterialYou.s("Colors, themes, ghost mode, proxy", "Цвета, темы, призрак, прокси")));
         if (MaterialYou.isEnabled()) {
             items.add(UItem.asShadow(null));
+            items.add(UItem.asHeader(MaterialYou.s("Privacy and data", "Приватность и данные")));
         }
         items.add(SettingCell.Factory.of(3, IconBackgroundColors.GREEN.top, IconBackgroundColors.GREEN.bottom, R.drawable.settings_privacy, getString(R.string.SettingsPrivacySecurity), getString(R.string.SettingsPrivacySecurityInfo)));
         items.add(SettingCell.Factory.of(5, IconBackgroundColors.RED.top, IconBackgroundColors.RED.bottom, R.drawable.settings_sounds, getString(R.string.SettingsNotifications), getString(R.string.SettingsNotificationsInfo)));
         items.add(SettingCell.Factory.of(6, IconBackgroundColors.BLUE_DEEP.top, IconBackgroundColors.BLUE_DEEP.bottom, R.drawable.settings_data, getString(R.string.SettingsData), getString(R.string.SettingsDataInfo)));
         if (MaterialYou.isEnabled()) {
             items.add(UItem.asShadow(null));
+            items.add(UItem.asHeader(MaterialYou.s("App and devices", "Приложение и устройства")));
         }
         items.add(SettingCell.Factory.of(7, IconBackgroundColors.BLUE_ALT.top, IconBackgroundColors.BLUE_ALT.bottom, R.drawable.settings_folders, getString(R.string.SettingsFolders), getString(R.string.SettingsFoldersInfo)));
         items.add(SettingCell.Factory.of(8, IconBackgroundColors.CYAN.top, IconBackgroundColors.CYAN.bottom, R.drawable.settings_devices, getString(R.string.SettingsDevices), getString(R.string.SettingsDevicesInfo)));
@@ -1045,7 +1057,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     }
                     break;
             }
-            return formatString(R.string.TelegramVersion, String.format(Locale.US, "v%s (%d)\n%s", pInfo.versionName, code, abi));
+            return String.format(Locale.US, "Yologram %s", String.format(Locale.US, "v%s (%d)\n%s", pInfo.versionName, code, abi));
         } catch (Exception e) {
             FileLog.e(e);
         }
@@ -1351,7 +1363,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             iconBackground.setColor(iconColorTop, iconColorBottom);
             iconView.setImageResource(icon);
             if (MaterialYou.isEnabled() && !mini && hasBackground) {
-                iconView.setColorFilter(new PorterDuffColorFilter(MaterialYou.role(MaterialYou.R_ON_PRIMARY_CONTAINER), PorterDuff.Mode.SRC_IN));
+                iconView.setColorFilter(new PorterDuffColorFilter(MaterialYou.harmonizedContainer(iconColorTop, true), PorterDuff.Mode.SRC_IN));
             } else {
                 iconView.clearColorFilter();
             }
@@ -1387,7 +1399,11 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 strokePaint.setShader(strokeGradient);
             }
 
+            private int color;
+
             public void setColor(int topColor, int bottomColor) {
+                color = topColor;
+                invalidateSelf();
                 gradient = new LinearGradient(0, 0, 0, dp(28), new int[] { topColor, bottomColor }, new float[] { 0, 1 }, Shader.TileMode.CLAMP);
                 paint.setShader(gradient);
             }
@@ -1409,7 +1425,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     final int prevColor = paint.getColor();
                     final Shader prevShader = paint.getShader();
                     paint.setShader(null);
-                    paint.setColor(MaterialYou.role(MaterialYou.R_PRIMARY_CONTAINER));
+                    paint.setColor(MaterialYou.harmonizedContainer(color, false));
                     canvas.drawRoundRect(AndroidUtilities.rectTmp, r, r, paint);
                     paint.setShader(prevShader);
                     paint.setColor(prevColor);

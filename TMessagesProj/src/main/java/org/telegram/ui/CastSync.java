@@ -42,6 +42,22 @@ public class CastSync {
         return context;
     }
 
+    private static boolean unavailable;
+
+    /** Null when casting does not work on this phone; the failure is remembered, as every media open asks again. */
+    public static CastContext castContext(Context context) {
+        if (unavailable) {
+            return null;
+        }
+        try {
+            return CastContext.getSharedInstance(context);
+        } catch (Throwable e) {
+            unavailable = true;
+            FileLog.d("cast is unavailable: " + e);
+            return null;
+        }
+    }
+
     private static boolean listened;
     public static void check(int type) {
         CastSync.type = type;
@@ -49,7 +65,7 @@ public class CastSync {
         try {
             final Context context = getContext();
             if (context == null) return;
-            final CastContext castContext = CastContext.getSharedInstance(getContext());
+            final CastContext castContext = castContext(context);
             if (castContext == null) return;
             castContext.getSessionManager().addSessionManagerListener(new SessionManagerListener<CastSession>() {
                 @Override

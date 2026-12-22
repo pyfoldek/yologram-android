@@ -134,9 +134,15 @@ android {
     ndkVersion "27.2.12479018"
 
 
-    externalNativeBuild {
-        cmake {
-            path 'jni/CMakeLists.txt'
+    // -PprebuiltNative: take libtmessages and libtwidget from jniLibs/<abi>/ instead of compiling jni/ (needs no NDK).
+    // Only valid while jni/ is unchanged since those libraries were built.
+    if (project.hasProperty('prebuiltNative')) {
+        sourceSets.main.jniLibs.srcDirs = ['jniLibs']
+    } else {
+        externalNativeBuild {
+            cmake {
+                path 'jni/CMakeLists.txt'
+            }
         }
     }
 

@@ -97,6 +97,8 @@ import org.telegram.messenger.CreatorBadge;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Adapters.DialogsAdapter;
+import org.telegram.ui.Components.Springs;
+import androidx.recyclerview.widget.RecyclerView;
 import org.telegram.ui.AvatarSpan;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
 import org.telegram.ui.Components.AnimatedEmojiSpan;
@@ -3875,6 +3877,58 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     private GradientDrawable archiveFadeGradientDrawable;
     private int archiveFadeGradientDrawableColor;
 
+    private Springs.Value cardTop, cardBottom; // 0 - the outer corner of a block, 1 - the small corner between joined rows
+    private int cardJoins = -1;
+    private long cardDialogId;
+
+    private int findJoins() {
+        if (getParent() instanceof RecyclerView && ((RecyclerView) getParent()).getAdapter() instanceof DialogsAdapter) {
+            final int position = ((RecyclerView) getParent()).getChildAdapterPosition(this);
+            return position < 0 ? Math.max(0, cardJoins) : ((DialogsAdapter) ((RecyclerView) getParent()).getAdapter()).joins(position);
+        }
+        return 0;
+    }
+
+    public void checkJoins() {
+        if (findJoins() != cardJoins) {
+            invalidate();
+        }
+    }
+
+    private void drawCard(Canvas canvas) {
+        if (cardTop == null) {
+            cardTop = new Springs.Value(this, 500f, 0.8f);
+            cardBottom = new Springs.Value(this, 500f, 0.8f);
+        }
+        final int joins = findJoins();
+        if (cardDialogId != currentDialogId) {
+            cardDialogId = currentDialogId;
+            cardJoins = joins;
+            cardTop.set((joins & DialogsAdapter.JOIN_TOP) != 0 ? 1f : 0f);
+            cardBottom.set((joins & DialogsAdapter.JOIN_BOTTOM) != 0 ? 1f : 0f);
+        } else if (cardJoins != joins) {
+            cardJoins = joins;
+            cardTop.to((joins & DialogsAdapter.JOIN_TOP) != 0 ? 1f : 0f);
+            cardBottom.to((joins & DialogsAdapter.JOIN_BOTTOM) != 0 ? 1f : 0f);
+        }
+        final float outer = MaterialYou.radius(26), inner = Math.min(outer, dp(6));
+        final float top = Math.max(0, AndroidUtilities.lerp(outer, inner, cardTop.get())), bottom = Math.max(0, AndroidUtilities.lerp(outer, inner, cardBottom.get()));
+        if (Math.abs(top - bottom) < 0.5f) {
+            canvas.drawRoundRect(rect, top, top, Theme.dialogs_pinnedPaint);
+            return;
+        }
+        // two clipped halves are cheaper than a path with different corners
+        final int middle = (int) rect.centerY();
+        canvas.save();
+        canvas.clipRect(0, 0, rect.right, middle);
+        canvas.drawRoundRect(rect, top, top, Theme.dialogs_pinnedPaint);
+        canvas.restore();
+        canvas.save();
+        canvas.clipRect(0, middle, rect.right, rect.bottom);
+        canvas.drawRoundRect(rect, bottom, bottom, Theme.dialogs_pinnedPaint);
+        canvas.restore();
+    }
+
     @Override
     public void setPressed(boolean pressed) {
         final boolean was = isPressed();
@@ -4139,10 +4193,9 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         canvas.restore();
 
         if (materialOn() && customDialog == null) {
-            final float cardRadius = MaterialYou.radius(26);
             rect.set(0, 0, getMeasuredWidth(), getMeasuredHeight());
             Theme.dialogs_pinnedPaint.setColor(MaterialYou.role(getIsPinned() || drawPinBackground ? MaterialYou.R_SECONDARY_CONTAINER : MaterialYou.R_SURFACE_HIGH));
-            canvas.drawRoundRect(rect, cardRadius, cardRadius, Theme.dialogs_pinnedPaint);
+            drawCard(canvas);
         }
 
         updateHelper.updateAnimationValues();

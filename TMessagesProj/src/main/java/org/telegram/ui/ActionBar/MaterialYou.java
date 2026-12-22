@@ -191,6 +191,7 @@ public class MaterialYou {
     private static void rebuildTables() {
         tintLightCache = null;
         tintDarkCache = null;
+        harmonized.clear();
         lightTable = buildTable(false);
         darkTable = buildTable(true);
     }
@@ -283,6 +284,30 @@ public class MaterialYou {
 
     private static int c(double[] hc, double tone) {
         return argb(tone, hc[1], hc[0]);
+    }
+
+    private static final java.util.concurrent.ConcurrentHashMap<Long, Integer> harmonized = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** A calm container (or the ink on it) that keeps the hue of the given colour, leaning towards the theme's own. */
+    public static int harmonizedContainer(int color, boolean ink) {
+        ensureLoaded();
+        final boolean dark = Theme.isCurrentThemeDark();
+        final long key = ((long) color << 2) | (dark ? 2 : 0) | (ink ? 1 : 0);
+        Integer result = harmonized.get(key);
+        if (result == null) {
+            final double own = hueOf(color);
+            double diff = (hueOf(seed) - own) % 360;
+            if (diff > 180) diff -= 360;
+            if (diff < -180) diff += 360;
+            final double hue = own + Math.signum(diff) * Math.min(15, Math.abs(diff) / 2);
+            harmonized.put(key, result = argb(dark ? (ink ? 90 : 32) : (ink ? 28 : 88), ink ? 0.07 : 0.09, hue));
+        }
+        return result;
+    }
+
+    private static double hueOf(int color) {
+        final double h = OKLCH.oklab2oklch(OKLCH.xyz2oklab(OKLCH.rgbLinear2xyz(OKLCH.rgb2srgbLinear(OKLCH.rgb(color)))))[2];
+        return Double.isNaN(h) ? 0 : h;
     }
 
     private static double toneToL(double tone) {

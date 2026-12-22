@@ -1260,6 +1260,7 @@ public class ChatActivity extends BaseFragment implements
     public final static int OPTION_REPEAT = 9304;
     private final static int snippets_menu = 9304;
     private final static int export_chat = 9305;
+    private final static int chat_stats = 9306;
     public final static int OPTION_SAVE_TO_GALLERY = 4;
     public final static int OPTION_APPLY_LOCALIZATION_OR_THEME = 5;
     public final static int OPTION_SHARE = 6;
@@ -4095,6 +4096,8 @@ public class ChatActivity extends BaseFragment implements
                     getSendMessagesHelper().sendMessage(SendMessagesHelper.SendMessageParams.of("/settings", dialog_id, null, null, null, false, null, null, null, true, 0, 0, null, false));
                 } else if (id == snippets_menu) {
                     org.telegram.messenger.ChatTools.showSnippets(getParentActivity(), t -> chatActivityEnterView.setFieldText(t));
+                } else if (id == chat_stats) {
+                    org.telegram.ui.Components.ChatStatsSheet.show(getParentActivity(), currentAccount, dialog_id, currentUser != null ? UserObject.getUserName(currentUser) : (currentChat != null ? currentChat.title : ""));
                 } else if (id == export_chat) {
                     final String exportTitle = currentUser != null ? UserObject.getUserName(currentUser) : (currentChat != null ? currentChat.title : "");
                     org.telegram.messenger.ChatTools.exportChat(getParentActivity(), currentAccount, messages, exportTitle);
@@ -4513,6 +4516,7 @@ public class ChatActivity extends BaseFragment implements
 
             headerItem.lazilyAddSubItem(silent_read, R.drawable.msg_seen, MaterialYou.s("Silent read (on/off)", "Тихое прочтение (вкл/выкл)"));
             headerItem.lazilyAddSubItem(snippets_menu, R.drawable.msg_message, MaterialYou.s("Snippets", "Шаблоны ответов"));
+            headerItem.lazilyAddSubItem(chat_stats, R.drawable.msg_stats, MaterialYou.s("Chat statistics", "Статистика чата"));
             headerItem.lazilyAddSubItem(export_chat, R.drawable.msg_download, MaterialYou.s("Export chat (text)", "Экспорт чата (текст)"));
             if (searchItem != null) {
                 headerItem.lazilyAddSubItem(search, R.drawable.msg_search, LocaleController.getString(R.string.Search));
@@ -31620,6 +31624,7 @@ public class ChatActivity extends BaseFragment implements
 
     @Override
     public void onPause() {
+        org.telegram.messenger.UndoSend.flush();
         if (channelMembershipMenu != null) channelMembershipMenu.dismissImmediately();
         org.telegram.messenger.FeedReports.pendingLink.left(); // a link cancelled here sends nothing later
         super.onPause();

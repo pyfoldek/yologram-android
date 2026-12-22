@@ -26,7 +26,8 @@ public class Diagnostics {
     private static final int MAX_FILES = 20;
     private static final int MAX_PER_SESSION = 10;
     private static volatile boolean installed;
-    private static int sessionErrors;
+    private static volatile int sessionErrors;
+    private static final java.util.HashSet<String> seen = new java.util.HashSet<>();
     private static boolean flushed;
 
     private static SharedPreferences prefs() {
@@ -77,8 +78,22 @@ public class Diagnostics {
             if (!installed || !enabled() || sessionErrors >= MAX_PER_SESSION) {
                 return;
             }
-            sessionErrors++;
-            store("error", e, Thread.currentThread().getName());
+            if (e instanceof java.net.UnknownHostException || e instanceof java.net.SocketException || e instanceof java.net.SocketTimeoutException) {
+                return; // a lost connection is not a bug
+            }
+            synchronized (seen) {
+                if (!seen.add(signature(e))) {
+                    return; // the same error again must not use up the session's limit
+                }
+                sessionErrors++;
+            }
+            final String thread = Thread.currentThread().getName();
+            Utilities.globalQueue.postRunnable(() -> {
+                try {
+                    store("error", e, thread);
+                } catch (Throwable ignore) {
+                }
+            });
         } catch (Throwable ignore) {
         }
     }

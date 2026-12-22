@@ -5919,7 +5919,11 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         };
         boolean castAvailable = true;
         try {
-            castItemButton.setRouteSelector(CastContext.getSharedInstance(activityContext).getMergedSelector());
+            final CastContext castContext = org.telegram.ui.CastSync.castContext(activityContext);
+            castAvailable = castContext != null;
+            if (castAvailable) {
+                castItemButton.setRouteSelector(castContext.getMergedSelector());
+            }
         } catch (Exception e) {
             FileLog.e(e);
             castAvailable = false;

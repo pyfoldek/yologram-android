@@ -12394,7 +12394,11 @@ public class ChatActivityEnterView extends FrameLayout implements
                     setWebPage(null, true);
                     parentFragment.fallbackFieldPanel();
                 }
-                SendMessagesHelper.getInstance(currentAccount).sendMessage(params);
+                if (org.telegram.messenger.UndoSend.isAvailable(parentFragment, scheduleDate, payStars, delegate != null && delegate.hasForwardingMessages())) {
+                    org.telegram.messenger.UndoSend.hold(parentFragment, currentAccount, params, text, start == 0);
+                } else {
+                    SendMessagesHelper.getInstance(currentAccount).sendMessage(params);
+                }
                 start = end + 1;
             } while (end != text.length());
             return true;

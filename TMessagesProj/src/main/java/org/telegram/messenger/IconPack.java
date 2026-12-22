@@ -44,6 +44,7 @@ public class IconPack {
 
     private static volatile String activeId = null;
     private static boolean loaded;
+    private static volatile boolean ready; // loaded, and activeId is final until the pack changes
     private static final HashMap<String, Parsed> parsed = new HashMap<>();
     private static HashMap<String, String> files = new HashMap<>();
     private static File packDir;
@@ -59,12 +60,17 @@ public class IconPack {
 
     public static synchronized boolean isActive() {
         ensureLoaded();
+        ready = loaded;
         return activeId != null;
     }
 
     public static synchronized String activeName() {
         ensureLoaded();
         return activeId == null ? null : prefs().getString("name", activeId);
+    }
+
+    private static boolean isIsolated() {
+        return android.os.Build.VERSION.SDK_INT >= 28 ? android.os.Process.isIsolated() : android.os.Process.myUid() % 100000 >= 90000;
     }
 
     private static void ensureLoaded() {
@@ -74,6 +80,10 @@ public class IconPack {
         loaded = true;
         parsed.clear();
         files = new HashMap<>();
+        if (isIsolated()) { // the widget engine's process has no access to preferences or files
+            activeId = null;
+            return;
+        }
         final String id = prefs().getString("active", null);
         if (id == null) {
             activeId = null;
@@ -162,6 +172,7 @@ public class IconPack {
             tmp = null;
             prefs().edit().putString("active", id).putString("name", name).apply();
             synchronized (IconPack.class) {
+                ready = false;
                 loaded = false;
                 wrapper = null;
             }
@@ -179,6 +190,7 @@ public class IconPack {
     public static void reset() {
         prefs().edit().remove("active").remove("name").apply();
         synchronized (IconPack.class) {
+            ready = false;
             loaded = false;
             wrapper = null;
             activeId = null;
@@ -210,7 +222,7 @@ public class IconPack {
 
     // ---------------------------------------------------------------- Resources wrapper
     public static Resources wrap(Resources base) {
-        if (base == null || ApplicationLoader.applicationContext == null || base instanceof PackResources || !isActive()) {
+        if (base == null || ApplicationLoader.applicationContext == null || base instanceof PackResources || (ready && activeId == null) || !isActive()) { // asked on every getResources(): no lock without a pack
             return base;
         }
         synchronized (IconPack.class) {

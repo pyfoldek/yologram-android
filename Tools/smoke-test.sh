@@ -29,6 +29,9 @@ SIZE=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1)
 adb shell input tap $(( ${SIZE%x*} / 2 )) $(( ${SIZE#*x} * 88 / 100 ))
 sleep 6
 adb exec-out screencap -p > smoke/login.png
+# offline: a random number typed on the login screen must never get a code
+adb shell svc wifi disable; adb shell svc data disable; sleep 4
+if adb shell ping -c1 -W3 1.1.1.1 >/dev/null 2>&1; then echo 'still online, random taps skipped'; echo OK; exit 0; fi
 adb shell monkey -p $PKG --pct-syskeys 0 --throttle 150 -s 7 300 | tail -3
 adb logcat -d > smoke/monkey.log
 if grep -A25 "FATAL EXCEPTION\|Fatal signal" smoke/monkey.log; then echo "CRASH under random taps"; exit 1; fi

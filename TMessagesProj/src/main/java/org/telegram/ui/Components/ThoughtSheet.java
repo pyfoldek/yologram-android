@@ -114,6 +114,7 @@ public class ThoughtSheet extends BottomSheet {
                 edit.setText(t);
                 edit.setSelection(t.length());
             });
+            Springs.pressable(chip);
             chips.addView(chip, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 0, 0, 8, 0));
         }
         scroll.addView(chips);
@@ -156,6 +157,6 @@ public class ThoughtSheet extends BottomSheet {
         b.setTypeface(AndroidUtilities.bold());
         b.setTextColor(fg);
         b.setBackground(pill(bg, 24));
-        return b;
+        return Springs.pressable(b);
     }
 }

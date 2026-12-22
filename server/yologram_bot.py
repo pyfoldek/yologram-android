@@ -40,6 +40,7 @@ def setup():
     c.execute("create table if not exists bot_settings(k text primary key, v text)")
     c.execute("create table if not exists known_users(id integer primary key, first_seen integer)")
     c.execute("create table if not exists known_crashes(sig text primary key, ts integer)")
+    c.execute("create table if not exists claims(nonce text primary key, uid integer, token text, ts integer)")
     c.commit()
     c.close()
 
@@ -544,6 +545,41 @@ def maybe_digest():
         tg("sendMessage", chat_id=a, **send_params("📰 <b>Ежедневная сводка</b>\n\n" + text.split("\n", 2)[2], kb))
 
 
+# ---------------------------------------------------------------- profile confirmation (open to everyone)
+CLAIM_TTL = 15 * 60
+
+
+def find_claim(uid, nonce):
+    """The token of a fresh claim made for exactly this Telegram account, else None."""
+    r = qa("select token from claims where nonce=? and uid=? and ts>?", nonce, uid, int(time.time()) - CLAIM_TTL)
+    return r[0][0] if r else None
+
+
+def ask_claim(chat, uid, nonce):
+    if not find_claim(uid, nonce):
+        text, kb = "⌛️ <b>Ссылка не подходит</b>\n\nОна устарела или создана для другого аккаунта. Начните подтверждение в Yologram ещё раз.", None
+    else:
+        text = ("🔐 <b>Подтвердить профиль Yologram?</b>\n\nПриложение, где вы открыли эту ссылку, сможет менять ваш баннер и мысль.\n\n"
+                "Если вы не начинали подтверждение сами, ничего не нажимайте.")
+        kb = [[btn("Подтвердить", f"claim:{nonce}", "✅", "success")]]
+    tg("sendMessage", chat_id=chat, **send_params(text, kb))
+
+
+def confirm_claim(uid, nonce):
+    token = find_claim(uid, nonce)
+    if not token:
+        return False
+    c = db()
+    with c:  # one transaction: the claim is used up exactly when the profile changes hands
+        old = c.execute("select verified, token from users where id=?", (uid,)).fetchone()
+        c.execute("insert into users(id, token, verified) values(?,?,1) on conflict(id) do update set token=excluded.token, verified=1", (uid, token))
+        c.execute("delete from claims where uid=?", (uid,))
+        if old and not old[0]:  # whatever an unconfirmed writer left there is not the owner's
+            c.execute("update users set thought=null, thought_ts=0, banner_ts=0, music_ts=0 where id=?", (uid,))
+    c.close()
+    return True
+
+
 # ---------------------------------------------------------------- dispatch
 def on_callback(cb):
     uid = cb["from"]["id"]
@@ -551,6 +587,11 @@ def on_callback(cb):
     mid = cb["message"]["message_id"]
     data = cb.get("data", "")
     answer = ""
+    if data.startswith("claim:"):
+        ok = confirm_claim(uid, data[6:])
+        show(chat, mid, "✅ <b>Профиль подтверждён</b>\n\nВернитесь в Yologram." if ok else "⌛️ Ссылка устарела. Начните подтверждение ещё раз.")
+        tg("answerCallbackQuery", callback_query_id=cb["id"])
+        return
     if uid not in ADMINS:
         tg("answerCallbackQuery", callback_query_id=cb["id"], text="Нет доступа", show_alert=True)
         return
@@ -642,6 +683,8 @@ def on_message(m):
     text = (m.get("text") or "").strip()
     if chat < 0:
         return
+    if text.startswith("/start claim_"):
+        return ask_claim(chat, uid, text[len("/start claim_"):])
     if text.startswith("/id") or uid not in ADMINS:
         extra = "" if uid in ADMINS else "\n\nДоступ закрыт. Чтобы стать администратором, добавьте этот ID в ADMIN_IDS на сервере."
         tg("sendMessage", chat_id=chat, **send_params(f"🪪 Ваш Telegram ID: <code>{uid}</code>{extra}", None))

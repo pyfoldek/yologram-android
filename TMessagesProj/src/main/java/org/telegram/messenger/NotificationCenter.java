@@ -264,6 +264,7 @@ public class NotificationCenter {
     public static final int starTransactionsLoaded = totalEvents++;
     public static final int starSubscriptionsLoaded = totalEvents++;
     public static final int factCheckLoaded = totalEvents++;
+    public static final int messagesMarkedDeleted = totalEvents++;
     public static final int botStarsUpdated = totalEvents++;
     public static final int botStarsTransactionsLoaded = totalEvents++;
     public static final int channelStarsUpdated = totalEvents++;

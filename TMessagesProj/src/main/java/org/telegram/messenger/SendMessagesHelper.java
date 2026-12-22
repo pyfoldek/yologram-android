@@ -4443,9 +4443,13 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                 sendMessageParams.sendMessageChatArguments : SendMessageChatArguments.EMPTY;
         String message = sendMessageParams.message;
         if (message != null && !message.isEmpty() && sendMessageParams.photo == null && sendMessageParams.document == null && sendMessageParams.location == null && sendMessageParams.user == null && sendMessageParams.poll == null && sendMessageParams.videoEditedInfo == null && PluginEngine.hasEnabled()) {
-            final String filtered = PluginEngine.filterOutgoing(sendMessageParams.peer, message);
+            final String filtered = PluginEngine.filterOutgoing(currentAccount, sendMessageParams.peer, message);
             if (filtered == null) {
                 return;
+            }
+            if (!filtered.equals(message)) {
+                // bold, links and mentions point at positions in the old text
+                sendMessageParams.entities = null;
             }
             message = filtered;
             sendMessageParams.message = filtered;

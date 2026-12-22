@@ -86,6 +86,16 @@ public class GhostMode {
         }
     }
 
+    /** After the settings were restored from a file. */
+    static void reload() {
+        ensureLoaded();
+        keepDeleted = prefs().getBoolean("keep_deleted", true);
+        final boolean value = prefs().getBoolean("ghost", false);
+        if (value != ghost) {
+            setOn(value);
+        }
+    }
+
     public static boolean shouldDrop(TLObject o) {
         if (!isOn()) {
             return false;
@@ -98,6 +108,7 @@ public class GhostMode {
             || o instanceof TLRPC.TL_messages_readSavedHistory
             || o instanceof TLRPC.TL_messages_readEncryptedHistory
             || o instanceof TLRPC.TL_messages_setTyping
+            || o instanceof TLRPC.TL_messages_setEncryptedTyping
             || o instanceof TL_stories.TL_stories_readStories
             || o instanceof TL_stories.TL_stories_incrementStoryViews
             || (o instanceof TL_account.updateStatus && !((TL_account.updateStatus) o).offline);
@@ -130,11 +141,16 @@ public class GhostMode {
         }
     }
 
-    public static void markDeleted(long dialogId, List<Integer> ids) {
+    /** Private-chat message ids are counted separately in every account, so a mark always names its account. */
+    private static String key(int account, long dialogId, int id) {
+        return UserConfig.getInstance(account).getClientUserId() + ":" + dialogId + ":" + id;
+    }
+
+    public static void markDeleted(int account, long dialogId, List<Integer> ids) {
         ensureLoaded();
         final StringBuilder append = new StringBuilder();
         for (int id : ids) {
-            final String key = dialogId + ":" + id;
+            final String key = key(account, dialogId, id);
             if (deleted.add(key)) {
                 append.append(key).append('\n');
             }
@@ -142,6 +158,7 @@ public class GhostMode {
         if (append.length() == 0) {
             return;
         }
+        AndroidUtilities.runOnUIThread(() -> NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.messagesMarkedDeleted));
         final String text = append.toString();
         Utilities.globalQueue.postRunnable(() -> {
             try (FileOutputStream out = new FileOutputStream(deletedFile, true)) {
@@ -158,11 +175,13 @@ public class GhostMode {
         }
         final int id = message.getId();
         final long dialogId = message.getDialogId();
-        if (deleted.contains(dialogId + ":" + id)) {
+        final int account = message.currentAccount;
+        // the two-part keys were written before 13.4.6-2 and do not say which account they are from
+        if (deleted.contains(key(account, dialogId, id)) || deleted.contains(dialogId + ":" + id)) {
             return true;
         }
         final boolean channel = message.messageOwner.peer_id != null && message.messageOwner.peer_id.channel_id != 0;
-        return !channel && deleted.contains("0:" + id);
+        return !channel && (deleted.contains(key(account, 0, id)) || deleted.contains("0:" + id));
     }
 
     private static boolean deletedEmpty() {

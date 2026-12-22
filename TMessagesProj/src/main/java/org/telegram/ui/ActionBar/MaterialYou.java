@@ -30,6 +30,8 @@ public class MaterialYou {
     private static boolean amoled;
     private static int seed = DEFAULT_SEED;
     private static float cornerScale = 1f;
+    private static boolean dynamic;
+    private static int density;
 
     private static final SparseIntArray roleOfKey = new SparseIntArray();
     private static volatile SparseIntArray lightTable = new SparseIntArray();
@@ -42,6 +44,43 @@ public class MaterialYou {
     public static boolean isEnabled() {
         ensureLoaded();
         return enabled;
+    }
+
+    /** Android 12+ picks a colour from the phone's wallpaper. */
+    public static boolean canUseWallpaperColor() {
+        return android.os.Build.VERSION.SDK_INT >= 31;
+    }
+
+    public static boolean isWallpaperColor() {
+        ensureLoaded();
+        return dynamic;
+    }
+
+    public static void setWallpaperColor(boolean value) {
+        ensureLoaded();
+        dynamic = value && canUseWallpaperColor();
+        seed = dynamic ? wallpaperColor() : prefs().getInt("seed", DEFAULT_SEED);
+        commit();
+    }
+
+    private static int wallpaperColor() {
+        return android.os.Build.VERSION.SDK_INT >= 31 ? ApplicationLoader.applicationContext.getColor(android.R.color.system_accent1_500) : DEFAULT_SEED;
+    }
+
+    /** The app came to the front: follow a wallpaper that was changed meanwhile. */
+    public static void onResume() {
+        ensureLoaded();
+        if (dynamic && enabled && seed != wallpaperColor()) {
+            seed = wallpaperColor();
+            commit();
+        }
+    }
+
+    /** Re-reads everything after the settings were restored from a file. */
+    public static void reload() {
+        loaded = false;
+        ensureLoaded();
+        commit();
     }
 
     public static int getSeed() {
@@ -69,6 +108,7 @@ public class MaterialYou {
 
     public static void setSeed(int color) {
         ensureLoaded();
+        dynamic = false;
         seed = color | 0xFF000000;
         commit();
     }
@@ -91,6 +131,12 @@ public class MaterialYou {
         commit();
     }
 
+    /** Shows a roundness while the slider moves; setCornerScale stores it. */
+    public static void previewCornerScale(float value) {
+        ensureLoaded();
+        cornerScale = Math.max(0.3f, Math.min(1.6f, value));
+    }
+
     public static float corner(float base) {
         return base * getCornerScale();
     }
@@ -109,7 +155,9 @@ public class MaterialYou {
             }
             SharedPreferences p = prefs();
             enabled = p.getBoolean("enabled", true);
-            seed = p.getInt("seed", DEFAULT_SEED);
+            dynamic = p.getBoolean("dynamic", false) && canUseWallpaperColor();
+            seed = dynamic ? wallpaperColor() : p.getInt("seed", DEFAULT_SEED);
+            density = Math.max(0, Math.min(2, p.getInt("density", 0)));
             amoled = p.getBoolean("amoled", false);
             cornerScale = p.getFloat("corner", 1f);
             rebuildTables();
@@ -118,15 +166,26 @@ public class MaterialYou {
     }
 
     private static void commit() {
-        prefs().edit().putBoolean("enabled", enabled).putInt("seed", seed).putBoolean("amoled", amoled).putFloat("corner", cornerScale).apply();
+        final SharedPreferences.Editor e = prefs().edit().putBoolean("enabled", enabled).putBoolean("dynamic", dynamic).putBoolean("amoled", amoled).putFloat("corner", cornerScale);
+        if (!dynamic) { // the colour picked by hand comes back when the wallpaper colour is switched off
+            e.putInt("seed", seed);
+        }
+        e.apply();
         rebuildTables();
         Theme.refreshThemeColors();
-        // screens already on the stack keep colours they cached when they were built: rebuild them so the new accent is everywhere
-        AndroidUtilities.runOnUIThread(() -> {
-            if (org.telegram.ui.LaunchActivity.instance != null) {
-                org.telegram.ui.LaunchActivity.instance.rebuildAllFragments(true);
-            }
-        }, 150);
+        scheduleRebuild();
+    }
+
+    private static final Runnable REBUILD = () -> {
+        if (org.telegram.ui.LaunchActivity.instance != null) {
+            org.telegram.ui.LaunchActivity.instance.rebuildAllFragments(true);
+        }
+    };
+
+    /** Screens on the stack keep colours and sizes from when they were built. Waits for the tapped control to settle, once for several quick taps. */
+    private static void scheduleRebuild() {
+        AndroidUtilities.cancelRunOnUIThread(REBUILD);
+        AndroidUtilities.runOnUIThread(REBUILD, 320);
     }
 
     private static void rebuildTables() {
@@ -255,11 +314,15 @@ public class MaterialYou {
     }
 
     public static int density() {
-        return prefs().getInt("density", 0);
+        ensureLoaded();
+        return density;
     }
 
     public static void setDensity(int value) {
-        prefs().edit().putInt("density", Math.max(0, Math.min(2, value))).apply();
+        ensureLoaded();
+        density = Math.max(0, Math.min(2, value));
+        prefs().edit().putInt("density", density).apply();
+        scheduleRebuild();
     }
 
     public static int rowExtra() {

@@ -139,7 +139,7 @@ public class PluginEngine implements NotificationCenter.NotificationCenterDelega
         final Info i = info(file);
         try {
             ensureStarted();
-            final List<PyObject> meta = engine.callAttr("load", new File(dir(), file).getAbsolutePath(), Api.INSTANCE).asList();
+            final List<PyObject> meta = engine.callAttr("load", new File(dir(), file).getAbsolutePath(), new Api(-1)).asList();
             i.name = meta.get(0).toString();
             i.version = meta.get(1).toString();
             i.description = meta.get(2).toString();
@@ -222,6 +222,80 @@ public class PluginEngine implements NotificationCenter.NotificationCenterDelega
         }
     }
 
+    // ---------------------------------------------------------------- catalogue on the Yologram server
+    public static class CatalogItem {
+        public String file, name, version, description, sha256;
+    }
+
+    /** The published plugins, or null when the server cannot be reached. Runs onDone on the UI thread. */
+    public static void loadCatalog(final Utilities.Callback<ArrayList<CatalogItem>> onDone) {
+        Utilities.globalQueue.postRunnable(() -> {
+            ArrayList<CatalogItem> out = null;
+            try {
+                final org.json.JSONArray list = new org.json.JSONObject(new String(download("index.json"), "UTF-8")).getJSONArray("plugins");
+                out = new ArrayList<>();
+                for (int i = 0; i < list.length(); i++) {
+                    final org.json.JSONObject o = list.getJSONObject(i);
+                    final CatalogItem item = new CatalogItem();
+                    item.file = o.getString("file");
+                    item.name = o.optString("name", item.file);
+                    item.version = o.optString("version", "");
+                    item.description = o.optString("description", "");
+                    item.sha256 = o.getString("sha256");
+                    if (item.file.matches("[A-Za-z0-9_\\-]{1,64}\\.py")) {
+                        out.add(item);
+                    }
+                }
+            } catch (Throwable t) {
+                FileLog.e(t);
+            }
+            final ArrayList<CatalogItem> result = out;
+            AndroidUtilities.runOnUIThread(() -> onDone.run(result));
+        });
+    }
+
+    /** Saves a plugin from the catalogue, switched off. onDone(true) on the UI thread when the file matched its checksum. */
+    public static void install(final CatalogItem item, final Utilities.Callback<Boolean> onDone) {
+        Utilities.globalQueue.postRunnable(() -> {
+            boolean ok = false;
+            try {
+                final byte[] code = download(item.file);
+                final StringBuilder sum = new StringBuilder();
+                for (byte b : java.security.MessageDigest.getInstance("SHA-256").digest(code)) {
+                    sum.append(String.format("%02x", b));
+                }
+                if (item.sha256.equalsIgnoreCase(sum.toString())) {
+                    try (FileOutputStream out = new FileOutputStream(new File(dir(), item.file))) {
+                        out.write(code);
+                    }
+                    final Info i = info(item.file);
+                    i.name = item.name;
+                    i.version = item.version;
+                    i.description = item.description;
+                    ok = true;
+                }
+            } catch (Throwable t) {
+                FileLog.e(t);
+            }
+            final boolean result = ok;
+            AndroidUtilities.runOnUIThread(() -> onDone.run(result));
+        });
+    }
+
+    private static byte[] download(String name) throws Exception {
+        final java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(NullgramSync.BASE + "/plugins/" + name).openConnection();
+        c.setConnectTimeout(8000);
+        c.setReadTimeout(15000);
+        try {
+            if (c.getResponseCode() != 200 || c.getContentLength() > MAX_SIZE) {
+                throw new Exception("HTTP " + c.getResponseCode());
+            }
+            return NullgramSync.readAll(c.getInputStream());
+        } finally {
+            c.disconnect();
+        }
+    }
+
     public static void remove(String file) {
         prefs().edit().remove("on_" + file).apply();
         new File(dir(), file).delete();
@@ -250,7 +324,7 @@ public class PluginEngine implements NotificationCenter.NotificationCenterDelega
 
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
-        if (id != NotificationCenter.didReceiveNewMessages || engine == null || args.length < 2 || !(args[1] instanceof ArrayList)) {
+        if (id != NotificationCenter.didReceiveNewMessages || engine == null || NullgramHidden.isConcealed(account) || args.length < 2 || !(args[1] instanceof ArrayList)) {
             return;
         }
         final ArrayList<?> list = (ArrayList<?>) args[1];
@@ -270,6 +344,7 @@ public class PluginEngine implements NotificationCenter.NotificationCenterDelega
         if (msgs.isEmpty()) {
             return;
         }
+        final Api api = new Api(account);
         worker.execute(() -> {
             for (HashMap<String, Object> d : msgs) {
                 try {
@@ -277,7 +352,7 @@ public class PluginEngine implements NotificationCenter.NotificationCenterDelega
                     for (String k : d.keySet()) {
                         dict.callAttr("__setitem__", k, d.get(k));
                     }
-                    engine.callAttr("on_message", Api.INSTANCE, dict);
+                    engine.callAttr("on_message", api, dict);
                 } catch (Throwable t) {
                     FileLog.e(t);
                 }
@@ -286,13 +361,13 @@ public class PluginEngine implements NotificationCenter.NotificationCenterDelega
     }
 
     /** Lets plugins change or cancel an outgoing text. Returns the text to send, or null to drop the message. */
-    public static String filterOutgoing(final long dialogId, final String text) {
+    public static String filterOutgoing(final int account, final long dialogId, final String text) {
         if (engine == null) {
             return text;
         }
         try {
             final Future<String> f = worker.submit((Callable<String>) () -> {
-                final PyObject r = engine.callAttr("on_send", Api.INSTANCE, dialogId, text);
+                final PyObject r = engine.callAttr("on_send", new Api(account), dialogId, text);
                 return r == null ? null : r.toString();
             });
             final String out = f.get(OUTGOING_TIMEOUT_MS, TimeUnit.MILLISECONDS);
@@ -305,8 +380,16 @@ public class PluginEngine implements NotificationCenter.NotificationCenterDelega
 
     // ---------------------------------------------------------------- what plugins can call
     public static class Api {
-        static final Api INSTANCE = new Api();
-        private String current = "plugin";
+        private final int account;
+
+        /** account: the one the event came from, so a reply leaves from it too; -1 follows the selected account. */
+        Api(int account) {
+            this.account = account;
+        }
+
+        private int account() {
+            return account >= 0 ? account : UserConfig.selectedAccount;
+        }
 
         public void toast(final String text) {
             AndroidUtilities.runOnUIThread(() -> Toast.makeText(ApplicationLoader.applicationContext, text, Toast.LENGTH_LONG).show());
@@ -317,7 +400,7 @@ public class PluginEngine implements NotificationCenter.NotificationCenterDelega
         }
 
         public long my_id() {
-            return UserConfig.getInstance(UserConfig.selectedAccount).getClientUserId();
+            return UserConfig.getInstance(account()).getClientUserId();
         }
 
         public void copy(final String text) {
@@ -328,7 +411,7 @@ public class PluginEngine implements NotificationCenter.NotificationCenterDelega
             if (text == null || text.isEmpty()) {
                 return;
             }
-            AndroidUtilities.runOnUIThread(() -> SendMessagesHelper.getInstance(UserConfig.selectedAccount).sendMessage(
+            AndroidUtilities.runOnUIThread(() -> SendMessagesHelper.getInstance(account()).sendMessage(
                     SendMessagesHelper.SendMessageParams.of(text, dialogId, null, null, null, false, null, null, null, true, 0, 0, null, false)));
         }
 

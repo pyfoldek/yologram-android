@@ -144,6 +144,28 @@ public class NullgramHidden {
         return stored != null && stored.equals(hash(salt, pin));
     }
 
+    private static final int FREE_TRIES = 5;
+
+    /** Seconds to wait before the next PIN try: 30 after five misses, then twice as long each time, up to an hour. */
+    public static int waitSeconds() {
+        final int misses = prefs().getInt("misses", 0);
+        if (misses < FREE_TRIES) {
+            return 0;
+        }
+        final long pause = Math.min(3600L, 30L << Math.min(7, misses - FREE_TRIES));
+        final long passed = (System.currentTimeMillis() - prefs().getLong("missed_at", 0)) / 1000;
+        // a clock turned back must not lock the owner out for longer than the pause itself
+        return (int) Math.max(0, Math.min(pause, pause - passed));
+    }
+
+    public static void onPinTry(boolean right) {
+        if (right) {
+            prefs().edit().remove("misses").remove("missed_at").apply();
+        } else {
+            prefs().edit().putInt("misses", prefs().getInt("misses", 0) + 1).putLong("missed_at", System.currentTimeMillis()).commit();
+        }
+    }
+
     public static void onPause() {
         leftAt = System.currentTimeMillis();
     }

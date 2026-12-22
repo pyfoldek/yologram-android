@@ -71,6 +71,7 @@ public class ProfileBannerView extends FrameLayout implements NotificationCenter
         dashPaint.setPathEffect(new DashPathEffect(new float[]{dp(8), dp(6)}, 0));
 
         setOnClickListener(v -> pick());
+        Springs.pressable(this);
         setOnLongClickListener(v -> {
             if (bitmap == null) return false;
             final AlertDialog.Builder builder = new AlertDialog.Builder(getContext());

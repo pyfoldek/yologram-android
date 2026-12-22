@@ -3030,6 +3030,7 @@ public class ChatActivity extends BaseFragment implements
             .add(NotificationCenter.quickRepliesDeleted)
             .add(NotificationCenter.quickRepliesUpdated)
             .add(NotificationCenter.factCheckLoaded)
+            .add(NotificationCenter.messagesMarkedDeleted)
             .add(NotificationCenter.messagesFeeUpdated)
             .add(NotificationCenter.starBalanceUpdated)
             .add(NotificationCenter.botForumTopicDidCreate)
@@ -4096,7 +4097,7 @@ public class ChatActivity extends BaseFragment implements
                     org.telegram.messenger.ChatTools.showSnippets(getParentActivity(), t -> chatActivityEnterView.setFieldText(t));
                 } else if (id == export_chat) {
                     final String exportTitle = currentUser != null ? UserObject.getUserName(currentUser) : (currentChat != null ? currentChat.title : "");
-                    org.telegram.messenger.ChatTools.exportChat(getParentActivity(), messages, exportTitle);
+                    org.telegram.messenger.ChatTools.exportChat(getParentActivity(), currentAccount, messages, exportTitle);
                 } else if (id == silent_read) {
                     final boolean on = !NullgramConfig.isSilentChat(dialog_id);
                     NullgramConfig.setSilentChat(dialog_id, on);
@@ -25905,6 +25906,8 @@ public class ChatActivity extends BaseFragment implements
             }
         } else if (id == NotificationCenter.factCheckLoaded) {
             updateVisibleRows(msg -> msg != null && msg.getFactCheck() != null);
+        } else if (id == NotificationCenter.messagesMarkedDeleted) {
+            updateVisibleRows(org.telegram.messenger.GhostMode::isDeleted);
         } else if (id == NotificationCenter.availableEffectsUpdate) {
             updateVisibleRows(msg -> msg != null && msg.getEffect() != null);
         } else if (id == NotificationCenter.starReactionAnonymousUpdate) {

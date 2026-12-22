@@ -50,7 +50,7 @@ import java.util.ArrayList;
 public class NullgramSettingsActivity extends BaseFragment {
 
     private static final int VT_HEADER = 0, VT_CHECK = 1, VT_SHADOW = 2, VT_BUTTON = 3,
-        VT_SWATCHES = 4, VT_SEEK = 6, VT_EXTRAS = 7, VT_DENSITY = 8, VT_HUB = 9, VT_BANNER = 10, VT_MOTION_SENS = 11;
+        VT_SWATCHES = 4, VT_SEEK = 6, VT_EXTRAS = 7, VT_DENSITY = 8, VT_HUB = 9, VT_BANNER = 10, VT_MOTION_SENS = 11, VT_PREVIEW = 12;
 
     public static final int PAGE_HUB = 0, PAGE_APPEARANCE = 1, PAGE_PRIVACY = 2, PAGE_CHATS = 3, PAGE_CONNECTION = 4, PAGE_PROFILE = 5, PAGE_ABOUT = 6, PAGE_HIDDEN = 7, PAGE_PLUGINS = 8;
 
@@ -81,10 +81,16 @@ public class NullgramSettingsActivity extends BaseFragment {
     }
 
     private static final int C_ENABLED = 1, C_AMOLED = 2, C_GHOST = 4, C_KEEP_DELETED = 5,
-        C_EDIT_HISTORY = 6, C_SAVE_DISAPPEARING = 7, C_WS_PROXY = 8, C_FAST_DOWNLOADS = 9, C_NO_ADS = 10, C_CLEAN_LINKS = 11, C_HIDE_STORIES = 12, C_NO_SWIPE_REPLY = 13, C_HIDE_PHONE = 14, C_CONFIRM_CALLS = 15, C_SCREEN_GUARD = 16, C_DIAGNOSTICS = 17, C_HIDE_NOTIF_TEXT = 19, C_ANIMATIONS = 30, C_FAST_MODE = 31, C_SNOW = 32, C_MOTION = 33, C_WINTER_ICONS = 34, C_SHOW_BADGE = 35, C_STRIP_EXIF = 36, C_MOTION_ALWAYS = 37, C_SHOW_IDS = 38, C_FREE_TRANSLATE = 50, C_ROUND_BACK = 51, C_SYSTEM_EMOJI = 52, C_VOICE_HQ = 53, C_VOICE_NS = 54, C_VOICE_AGC = 55, C_CAMERA_FRONT = 56, C_CAMERA_GRID = 57;
-    private static final int B_WALLPAPER = 20, B_TOOLS_INFO = 21, B_HOME_WP = 22, B_HOME_WP_OFF = 23, B_UPDATE = 24, B_SET_PIN = 40, B_LOCK_NOW = 41, B_SET_DECOY = 42, B_ICON_IMPORT = 43, B_ICON_RESET = 44, B_PLUGIN_IMPORT = 45, B_CAMERA = 46;
-    private static final int REQ_ICON_PACK = 4431, REQ_PLUGIN = 4432;
+        C_EDIT_HISTORY = 6, C_SAVE_DISAPPEARING = 7, C_WS_PROXY = 8, C_FAST_DOWNLOADS = 9, C_NO_ADS = 10, C_CLEAN_LINKS = 11, C_HIDE_STORIES = 12, C_NO_SWIPE_REPLY = 13, C_HIDE_PHONE = 14, C_CONFIRM_CALLS = 15, C_SCREEN_GUARD = 16, C_DIAGNOSTICS = 17, C_HIDE_NOTIF_TEXT = 19, C_ANIMATIONS = 30, C_FAST_MODE = 31, C_SNOW = 32, C_MOTION = 33, C_WINTER_ICONS = 34, C_SHOW_BADGE = 35, C_STRIP_EXIF = 36, C_MOTION_ALWAYS = 37, C_SHOW_IDS = 38, C_FREE_TRANSLATE = 50, C_ROUND_BACK = 51, C_SYSTEM_EMOJI = 52, C_VOICE_HQ = 53, C_VOICE_NS = 54, C_VOICE_AGC = 55, C_CAMERA_FRONT = 56, C_CAMERA_GRID = 57, C_WALLPAPER_COLOR = 58;
+    private static final int B_WALLPAPER = 20, B_TOOLS_INFO = 21, B_HOME_WP = 22, B_HOME_WP_OFF = 23, B_UPDATE = 24, B_SET_PIN = 40, B_LOCK_NOW = 41, B_SET_DECOY = 42, B_ICON_IMPORT = 43, B_ICON_RESET = 44, B_PLUGIN_IMPORT = 45, B_CAMERA = 46, B_CATALOG = 47, B_BACKUP = 48, B_RESTORE = 49, B_CONFIRM = 60;
+    private static final int REQ_ICON_PACK = 4431, REQ_PLUGIN = 4432, REQ_RESTORE = 4433;
     private final ArrayList<String> pluginFiles = new ArrayList<>();
+    private ArrayList<org.telegram.messenger.PluginEngine.CatalogItem> catalog;
+    private boolean catalogLoading, catalogFailed;
+    /** Survive the rebuild that a new colour causes: the list stays where it was and does not play its entrance again. */
+    private boolean entrancePlayed;
+    private android.os.Parcelable scrollState;
+    private boolean waitingForBot;
 
     private final int page;
 
@@ -137,6 +143,15 @@ public class NullgramSettingsActivity extends BaseFragment {
             });
             return;
         }
+        if (requestCode == REQ_RESTORE && resultCode == android.app.Activity.RESULT_OK && data != null && data.getData() != null) {
+            final boolean ok = org.telegram.messenger.NullgramBackup.restore(getParentActivity(), data.getData());
+            android.widget.Toast.makeText(getParentActivity(), ok ? MaterialYou.s("Settings restored", "Настройки восстановлены") : MaterialYou.s("Not a Yologram settings file", "Это не файл настроек Yologram"), android.widget.Toast.LENGTH_LONG).show();
+            if (ok) {
+                MaterialYou.reload();
+                org.telegram.ui.Components.EffectsOverlayView.refresh(getParentActivity());
+            }
+            return;
+        }
         if (requestCode == REQ_ICON_PACK && resultCode == android.app.Activity.RESULT_OK && data != null && data.getData() != null) {
             final android.net.Uri uri = data.getData();
             final Context ctx = getParentActivity();
@@ -158,6 +173,70 @@ public class NullgramSettingsActivity extends BaseFragment {
         if (requestCode == org.telegram.ui.Components.HomeWallpaper.REQUEST_CODE) {
             org.telegram.ui.Components.HomeWallpaper.onPicked(resultCode, data);
         }
+    }
+
+    @Override
+    public void clearViews() {
+        if (listView != null && listView.getLayoutManager() != null) {
+            scrollState = listView.getLayoutManager().onSaveInstanceState();
+        }
+        super.clearViews();
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        if (waitingForBot) {
+            org.telegram.messenger.NullgramSync.finishClaim(ok -> {
+                if (ok) {
+                    waitingForBot = false;
+                    if (getParentActivity() != null) {
+                        android.widget.Toast.makeText(getParentActivity(), MaterialYou.s("Profile confirmed", "Профиль подтверждён"), android.widget.Toast.LENGTH_SHORT).show();
+                        buildItems();
+                    }
+                }
+            });
+        }
+    }
+
+    private void confirmProfile() {
+        org.telegram.messenger.NullgramSync.claim(link -> {
+            if (getParentActivity() == null) {
+                return;
+            }
+            if (link == null) {
+                android.widget.Toast.makeText(getParentActivity(), MaterialYou.s("The Yologram server cannot confirm profiles right now", "Сервер Yologram сейчас не может подтвердить профиль"), android.widget.Toast.LENGTH_LONG).show();
+                return;
+            }
+            waitingForBot = true;
+            org.telegram.messenger.browser.Browser.openUrl(getParentActivity(), link);
+        });
+    }
+
+    private void loadCatalog() {
+        catalogLoading = true;
+        catalogFailed = false;
+        buildItems();
+        org.telegram.messenger.PluginEngine.loadCatalog(list -> {
+            catalogLoading = false;
+            catalogFailed = list == null;
+            catalog = list;
+            buildItems();
+        });
+    }
+
+    private void installFromCatalog(org.telegram.messenger.PluginEngine.CatalogItem item) {
+        final AlertDialog.Builder b = new AlertDialog.Builder(getParentActivity());
+        b.setTitle(item.name);
+        b.setMessage(item.description + "\n\n" + MaterialYou.s("A plugin can read your chats and change the messages you send. It is added switched off.", "Плагин может читать чаты и менять отправляемые сообщения. Он добавится выключенным."));
+        b.setPositiveButton(MaterialYou.s("Add", "Добавить"), (d, w) -> org.telegram.messenger.PluginEngine.install(item, ok -> {
+            if (getParentActivity() != null) {
+                android.widget.Toast.makeText(getParentActivity(), ok ? MaterialYou.s("Added. Switch it on in the list.", "Добавлен. Включи его в списке.") : MaterialYou.s("Download failed", "Не удалось скачать"), android.widget.Toast.LENGTH_LONG).show();
+            }
+            buildItems();
+        }));
+        b.setNegativeButton(MaterialYou.s("Cancel", "Отмена"), null);
+        showDialog(b.create());
     }
 
     @Override
@@ -216,6 +295,21 @@ public class NullgramSettingsActivity extends BaseFragment {
                 org.telegram.ui.Components.HomeWallpaper.pick(getParentActivity());
             } else if (item.viewType == VT_BUTTON && item.id == B_CAMERA) {
                 presentFragment(new YologramCameraActivity());
+            } else if (item.viewType == VT_BUTTON && item.id == B_CONFIRM) {
+                confirmProfile();
+            } else if (item.viewType == VT_BUTTON && item.id == B_CATALOG) {
+                if (!catalogLoading) {
+                    loadCatalog();
+                }
+            } else if (item.viewType == VT_BUTTON && item.id >= 4000) {
+                installFromCatalog(catalog.get(item.id - 4000));
+            } else if (item.viewType == VT_BUTTON && item.id == B_BACKUP) {
+                org.telegram.messenger.NullgramBackup.export(getParentActivity());
+            } else if (item.viewType == VT_BUTTON && item.id == B_RESTORE) {
+                final android.content.Intent pick = new android.content.Intent(android.content.Intent.ACTION_GET_CONTENT);
+                pick.setType("*/*");
+                pick.addCategory(android.content.Intent.CATEGORY_OPENABLE);
+                startActivityForResult(pick, REQ_RESTORE);
             } else if (item.viewType == VT_BUTTON && item.id == B_PLUGIN_IMPORT) {
                 final AlertDialog.Builder warn = new AlertDialog.Builder(getParentActivity());
                 warn.setTitle(MaterialYou.s("Plugins run code", "Плагины выполняют код"));
@@ -275,21 +369,26 @@ public class NullgramSettingsActivity extends BaseFragment {
         });
 
         buildItems();
-        if (NullgramConfig.animations()) {
+        if (scrollState != null) {
+            listView.getLayoutManager().onRestoreInstanceState(scrollState);
+            scrollState = null;
+        }
+        if (!entrancePlayed && org.telegram.ui.Components.Springs.enabled()) {
             final android.view.animation.AnimationSet set = new android.view.animation.AnimationSet(true);
             final android.view.animation.TranslateAnimation slide = new android.view.animation.TranslateAnimation(
                 android.view.animation.Animation.RELATIVE_TO_SELF, 0f, android.view.animation.Animation.RELATIVE_TO_SELF, 0f,
-                android.view.animation.Animation.ABSOLUTE, dp(36), android.view.animation.Animation.ABSOLUTE, 0f);
+                android.view.animation.Animation.ABSOLUTE, dp(28), android.view.animation.Animation.ABSOLUTE, 0f);
             slide.setDuration(420);
-            slide.setInterpolator(new android.view.animation.OvershootInterpolator(1.4f));
+            slide.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
             final android.view.animation.AlphaAnimation fade = new android.view.animation.AlphaAnimation(0f, 1f);
             fade.setDuration(260);
             set.addAnimation(slide);
             set.addAnimation(fade);
-            final android.view.animation.LayoutAnimationController lac = new android.view.animation.LayoutAnimationController(set, 0.07f);
+            final android.view.animation.LayoutAnimationController lac = new android.view.animation.LayoutAnimationController(set, 0.05f);
             listView.setLayoutAnimation(lac);
             listView.scheduleLayoutAnimation();
         }
+        entrancePlayed = true;
         return fragmentView;
     }
 
@@ -318,12 +417,28 @@ public class NullgramSettingsActivity extends BaseFragment {
         showDialog(b.create());
     }
 
+    private boolean pinLocked() {
+        final int wait = org.telegram.messenger.NullgramHidden.waitSeconds();
+        if (wait > 0) {
+            android.widget.Toast.makeText(getParentActivity(), MaterialYou.s("Too many wrong PINs. Try again in ", "Слишком много неверных PIN. Попробуй через ") + wait + MaterialYou.s(" s", " с"), android.widget.Toast.LENGTH_LONG).show();
+        }
+        return wait > 0;
+    }
+
     /** Opened by tapping the Yologram title five times on the main page. */
     private void promptUnlock() {
         if (!org.telegram.messenger.NullgramHidden.hasPin()) {
             return;
         }
+        if (pinLocked()) {
+            return;
+        }
         pinDialog(MaterialYou.s("PIN", "PIN"), pin -> {
+            if (pinLocked()) { // a dialog left open while the pause started
+                return;
+            }
+            final boolean right = org.telegram.messenger.NullgramHidden.checkPin(pin) || org.telegram.messenger.NullgramHidden.hasDecoyPin() && org.telegram.messenger.NullgramHidden.checkDecoyPin(pin);
+            org.telegram.messenger.NullgramHidden.onPinTry(right);
             if (org.telegram.messenger.NullgramHidden.hasDecoyPin() && org.telegram.messenger.NullgramHidden.checkDecoyPin(pin)) {
                 org.telegram.messenger.NullgramHidden.unlockDecoy();
                 android.widget.Toast.makeText(getParentActivity(), MaterialYou.s("Hidden accounts are open", "Скрытые аккаунты открыты"), android.widget.Toast.LENGTH_SHORT).show();
@@ -482,7 +597,11 @@ public class NullgramSettingsActivity extends BaseFragment {
         items.clear();
         switch (page) {
             case PAGE_APPEARANCE:
+                items.add(new Item(VT_PREVIEW, 0, null));
                 items.add(new Item(VT_HEADER, 0, ru("Color", "Цвет")));
+                if (MaterialYou.canUseWallpaperColor()) {
+                    check(C_WALLPAPER_COLOR, "Color from the wallpaper", "Цвет из обоев", "Follows the phone's own Material You palette", "Берётся из палитры Material You телефона");
+                }
                 items.add(new Item(VT_SWATCHES, 0, null));
                 items.add(new Item(VT_HEADER, 0, ru("Chat list density", "Плотность списка чатов")));
                 items.add(new Item(VT_DENSITY, 0, null));
@@ -563,7 +682,11 @@ public class NullgramSettingsActivity extends BaseFragment {
             case PAGE_PROFILE: {
                 final TLRPC.User me = UserConfig.getInstance(UserConfig.selectedAccount).getCurrentUser();
                 items.add(new Item(VT_HEADER, 0, ru("Profile", "Профиль")));
-                check(C_SHOW_BADGE, "Yologram badge", "Значок Yologram", "Other Yologram users see an N badge next to your name", "Другие пользователи Yologram видят значок N рядом с твоим именем");
+                check(C_SHOW_BADGE, "Yologram badge", "Значок Yologram", "Other Yologram users see a Y badge next to your name", "Другие пользователи Yologram видят значок Y рядом с твоим именем");
+                if (org.telegram.messenger.NullgramSync.needsConfirmation()) {
+                    items.add(new Item(VT_BUTTON, B_CONFIRM, ru("Confirm that this profile is yours", "Подтвердить, что профиль твой")));
+                    footer("Others see your banner and thought after one tap in the Yologram bot. It keeps anyone else from using your name.", "Баннер и мысль появятся у других после одного нажатия в боте Yologram. Так никто не займёт твой профиль.");
+                }
                 if (CreatorBadge.isCreator(me)) {
                     items.add(new Item(VT_EXTRAS, 0, null));
                     footer("Extra usernames are shown on your profile in this app only; Telegram and other people don't see them.", "Доп. юзернеймы показываются на твоём профиле только в этом приложении; Telegram и другие люди их не видят.");
@@ -615,6 +738,15 @@ public class NullgramSettingsActivity extends BaseFragment {
                 }
                 items.add(new Item(VT_HEADER, 0, ru("Add", "Добавить")));
                 items.add(new Item(VT_BUTTON, B_PLUGIN_IMPORT, ru("Add a plugin (.py)", "Добавить плагин (.py)")));
+                if (catalog == null) {
+                    items.add(new Item(VT_BUTTON, B_CATALOG, catalogLoading ? ru("Loading the catalogue…", "Загружаем каталог…") : catalogFailed ? ru("Catalogue unavailable. Try again", "Каталог недоступен. Повторить") : ru("Open the plugin catalogue", "Открыть каталог плагинов")));
+                } else {
+                    for (int i = 0; i < catalog.size(); i++) {
+                        if (!pluginFiles.contains(catalog.get(i).file)) {
+                            items.add(new Item(VT_BUTTON, 4000 + i, ru("Add: ", "Добавить: ") + catalog.get(i).name));
+                        }
+                    }
+                }
                 footer("Hooks: on_load, on_message, on_send. API: toast, send_message, copy, my_id, get, set, log.", "Хуки: on_load, on_message, on_send. API: toast, send_message, copy, my_id, get, set, log.");
                 break;
             }
@@ -622,9 +754,13 @@ public class NullgramSettingsActivity extends BaseFragment {
                 items.add(new Item(VT_HEADER, 0, ru("Updates", "Обновления")));
                 items.add(new Item(VT_HUB, B_UPDATE, ru("Check for updates", "Проверить обновления")).sub(ru("Current version ", "Текущая версия ") + org.telegram.messenger.NullgramUpdater.installedName()).hub(R.drawable.msg_download, IconBackgroundColors.BLUE_DEEP));
                 footer("Updates come from the Yologram server and are checked by signature.", "Обновления приходят с сервера Yologram и проверяются по подписи.");
+                items.add(new Item(VT_HEADER, 0, ru("Settings backup", "Копия настроек")));
+                items.add(new Item(VT_BUTTON, B_BACKUP, ru("Save Yologram settings to a file", "Сохранить настройки Yologram в файл")));
+                items.add(new Item(VT_BUTTON, B_RESTORE, ru("Restore from a file", "Восстановить из файла")));
+                footer("Look, behaviour and snippets. PINs, accounts and chats are not included.", "Оформление, поведение и шаблоны. PIN, аккаунты и чаты в файл не попадают.");
                 items.add(new Item(VT_HEADER, 0, ru("Diagnostics", "Диагностика")));
                 check(C_DIAGNOSTICS, "Anonymous diagnostics", "Анонимная диагностика", "Crash reports, app version and device model", "Отчёты об ошибках, версия приложения и модель устройства");
-                footer("No Telegram ids, phone numbers, usernames or chat content are sent. Only a random install id, feature flags and error traces.", "Идентификаторы Telegram, номера, имена пользователей и содержимое чатов не отправляются. Только случайный id установки, включённые функции и стек ошибок.");
+                footer("Reports carry no Telegram ids, phone numbers, usernames or chat content. Only a random install id, feature flags and error traces.", "В отчётах нет идентификаторов Telegram, номеров, имён пользователей и содержимого чатов. Только случайный id установки, включённые функции и стек ошибок.");
                 break;
             default:
                 items.add(new Item(VT_BANNER, 0, null));
@@ -669,6 +805,7 @@ public class NullgramSettingsActivity extends BaseFragment {
             case C_ROUND_BACK: return NullgramConfig.roundBackCamera();
             case C_SYSTEM_EMOJI: return org.telegram.messenger.SharedConfig.useSystemEmoji;
             case C_ENABLED: return MaterialYou.isEnabled();
+            case C_WALLPAPER_COLOR: return MaterialYou.isWallpaperColor();
             case C_AMOLED: return MaterialYou.isAmoled();
             case C_GHOST: return GhostMode.isOn();
             case C_KEEP_DELETED: return GhostMode.isKeepDeleted();
@@ -687,7 +824,7 @@ public class NullgramSettingsActivity extends BaseFragment {
             case C_ANIMATIONS: return NullgramConfig.animations();
             case C_FAST_MODE: return NullgramConfig.fastMode();
             case C_SNOW: return NullgramConfig.snow();
-            case C_WINTER_ICONS: return NullgramConfig.winterIcons() || (!NullgramConfig.snow() && false);
+            case C_WINTER_ICONS: return NullgramConfig.winterIcons();
             case C_MOTION: return NullgramConfig.motionCues();
             case C_MOTION_ALWAYS: return NullgramConfig.motionAlways();
             case C_HIDE_NOTIF_TEXT: return NullgramConfig.hideNotificationText();
@@ -740,8 +877,9 @@ public class NullgramSettingsActivity extends BaseFragment {
                 NullgramConfig.setShowBadge(v);
                 org.telegram.messenger.NullgramSync.refreshHello();
                 break;
-            case C_ENABLED: MaterialYou.setEnabled(v); break;
-            case C_AMOLED: MaterialYou.setAmoled(v); break;
+            case C_ENABLED: MaterialYou.setEnabled(v); refreshColors(); break;
+            case C_WALLPAPER_COLOR: MaterialYou.setWallpaperColor(v); refreshColors(); break;
+            case C_AMOLED: MaterialYou.setAmoled(v); refreshColors(); break;
             case C_GHOST: GhostMode.setOn(v); break;
             case C_KEEP_DELETED: GhostMode.setKeepDeleted(v); break;
             case C_EDIT_HISTORY: NullgramConfig.setEditHistory(v); break;
@@ -779,8 +917,20 @@ public class NullgramSettingsActivity extends BaseFragment {
         }
     }
 
+    /** The swatches and the preview move to the new colour at once, before the screens are rebuilt. */
+    private void refreshColors() {
+        for (int i = 0; listView != null && i < listView.getChildCount(); i++) {
+            final View v = listView.getChildAt(i);
+            if (v instanceof SwatchesRow) {
+                ((SwatchesRow) v).refresh(true);
+            } else if (v instanceof org.telegram.ui.Components.ThemePreviewCard) {
+                ((org.telegram.ui.Components.ThemePreviewCard) v).refresh();
+            }
+        }
+    }
+
     private static boolean isRowType(int t) {
-        return t == VT_CHECK || t == VT_BUTTON || t == VT_SWATCHES || t == VT_SEEK || t == VT_EXTRAS || t == VT_DENSITY || t == VT_MOTION_SENS || t == VT_HUB;
+        return t == VT_PREVIEW || t == VT_CHECK || t == VT_BUTTON || t == VT_SWATCHES || t == VT_SEEK || t == VT_EXTRAS || t == VT_DENSITY || t == VT_MOTION_SENS || t == VT_HUB;
     }
 
     /** Draws one rounded card behind every run of rows, with hairlines between rows that do not draw their own. */
@@ -874,11 +1024,14 @@ public class NullgramSettingsActivity extends BaseFragment {
                 case VT_EXTRAS:
                     view = new ExtrasRow(context);
                     break;
+                case VT_PREVIEW:
+                    view = new org.telegram.ui.Components.ThemePreviewCard(context);
+                    break;
                 case VT_DENSITY:
-                    view = new DensityRow(context);
+                    view = new org.telegram.ui.Components.SegmentedRow(context, new String[]{ru("Compact", "Компактно"), ru("Standard", "Стандартно"), ru("Roomy", "Просторно")}, MaterialYou.density(), MaterialYou::setDensity);
                     break;
                 case VT_MOTION_SENS:
-                    view = new MotionSensRow(context);
+                    view = new org.telegram.ui.Components.SegmentedRow(context, new String[]{ru("Weak", "Слабая"), ru("Medium", "Средняя"), ru("Strong", "Сильная")}, NullgramConfig.motionSens(), NullgramConfig::setMotionSens);
                     break;
                 case VT_HUB:
                     view = new SettingsActivity.SettingCell(context, null);
@@ -930,13 +1083,13 @@ public class NullgramSettingsActivity extends BaseFragment {
                     break;
                 }
                 case VT_SWATCHES:
-                    ((SwatchesRow) holder.itemView).refresh();
+                    ((SwatchesRow) holder.itemView).refresh(false);
                     break;
                 case VT_DENSITY:
-                    ((DensityRow) holder.itemView).refresh();
+                    ((org.telegram.ui.Components.SegmentedRow) holder.itemView).select(MaterialYou.density(), false);
                     break;
                 case VT_MOTION_SENS:
-                    ((MotionSensRow) holder.itemView).refresh();
+                    ((org.telegram.ui.Components.SegmentedRow) holder.itemView).select(NullgramConfig.motionSens(), false);
                     break;
                 default:
                     break;
@@ -975,6 +1128,13 @@ public class NullgramSettingsActivity extends BaseFragment {
                 context.getResources().getDrawable(R.drawable.nullgram_logo_bg), context.getResources().getDrawable(R.drawable.nullgram_logo_fg)}));
             logo.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
             logo.setClipToOutline(true);
+            org.telegram.ui.Components.Springs.pressable(logo).setOnClickListener(v -> {
+                if (org.telegram.ui.Components.Springs.enabled()) {
+                    final androidx.dynamicanimation.animation.SpringAnimation wiggle = new androidx.dynamicanimation.animation.SpringAnimation(v, androidx.dynamicanimation.animation.DynamicAnimation.ROTATION, 0f);
+                    wiggle.getSpring().setStiffness(260f).setDampingRatio(0.3f);
+                    wiggle.setStartVelocity(420f).start();
+                }
+            });
             logo.setOutlineProvider(new android.view.ViewOutlineProvider() {
                 @Override
                 public void getOutline(View view, android.graphics.Outline outline) {
@@ -1019,8 +1179,19 @@ public class NullgramSettingsActivity extends BaseFragment {
         }
     }
 
+    /** Picking a colour by hand switches "Color from the wallpaper" off. */
+    private void syncWallpaperSwitch() {
+        for (int i = 0; i < listView.getChildCount(); i++) {
+            final View v = listView.getChildAt(i);
+            final int pos = listView.getChildAdapterPosition(v);
+            if (v instanceof TextCheckCell && pos >= 0 && pos < items.size() && items.get(pos).id == C_WALLPAPER_COLOR) {
+                ((TextCheckCell) v).setChecked(MaterialYou.isWallpaperColor());
+            }
+        }
+    }
+
     private class SwatchesRow extends LinearLayout {
-        private final Swatch[] swatches = new Swatch[MaterialYou.PRESETS.length];
+        private final org.telegram.ui.Components.ColorSwatch[] swatches = new org.telegram.ui.Components.ColorSwatch[MaterialYou.PRESETS.length];
 
         SwatchesRow(Context context) {
             super(context);
@@ -1033,11 +1204,12 @@ public class NullgramSettingsActivity extends BaseFragment {
                 row.setOrientation(HORIZONTAL);
                 for (int i = start; i < Math.min(start + perRow, MaterialYou.PRESETS.length); i++) {
                     final int color = MaterialYou.PRESETS[i];
-                    final Swatch s = new Swatch(context, color);
+                    final org.telegram.ui.Components.ColorSwatch s = new org.telegram.ui.Components.ColorSwatch(context, color);
                     swatches[i] = s;
                     s.setOnClickListener(v -> {
                         MaterialYou.setSeed(color);
-                        refresh();
+                        refreshColors();
+                        syncWallpaperSwitch();
                     });
                     row.addView(s, LayoutHelper.createLinear(0, 48, 1f, Gravity.CENTER, 0, 4, 0, 4));
                 }
@@ -1045,84 +1217,11 @@ public class NullgramSettingsActivity extends BaseFragment {
             }
         }
 
-        void refresh() {
-            for (Swatch s : swatches) {
+        void refresh(boolean animated) {
+            for (org.telegram.ui.Components.ColorSwatch s : swatches) {
                 if (s != null) {
-                    s.setSelectedColor(MaterialYou.getSeed());
+                    s.setSelectedColor(MaterialYou.isWallpaperColor() ? 0 : MaterialYou.getSeed(), animated);
                 }
-            }
-        }
-    }
-
-    private class MotionSensRow extends LinearLayout {
-        private final TextView[] chips = new TextView[3];
-
-        MotionSensRow(Context context) {
-            super(context);
-            setOrientation(HORIZONTAL);
-            setPadding(dp(12), dp(8), dp(12), dp(12));
-            final String[] names = {MaterialYou.s("Weak", "Слабая"), MaterialYou.s("Medium", "Средняя"), MaterialYou.s("Strong", "Сильная")};
-            for (int i = 0; i < 3; i++) {
-                final int level = i;
-                final TextView chip = new TextView(context);
-                chip.setText(names[i]);
-                chip.setGravity(Gravity.CENTER);
-                chip.setTextSize(14);
-                chip.setTypeface(AndroidUtilities.bold());
-                chip.setPadding(dp(8), dp(12), dp(8), dp(12));
-                chip.setOnClickListener(v -> {
-                    NullgramConfig.setMotionSens(level);
-                    refresh();
-                });
-                chips[i] = chip;
-                addView(chip, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f, 4, 0, 4, 0));
-            }
-        }
-
-        void refresh() {
-            final int current = NullgramConfig.motionSens();
-            for (int i = 0; i < chips.length; i++) {
-                final boolean on = i == current;
-                chips[i].setBackground(Theme.createRoundRectDrawable((int) MaterialYou.radius(18),
-                    Theme.getColor(on ? Theme.key_featuredStickers_addButton : Theme.key_windowBackgroundGray)));
-                chips[i].setTextColor(Theme.getColor(on ? Theme.key_featuredStickers_buttonText : Theme.key_windowBackgroundWhiteBlackText));
-            }
-        }
-    }
-
-    private class DensityRow extends LinearLayout {
-        private final TextView[] chips = new TextView[3];
-
-        DensityRow(Context context) {
-            super(context);
-            setOrientation(HORIZONTAL);
-            setPadding(dp(12), dp(8), dp(12), dp(12));
-            setBackgroundColor(0);
-            final String[] names = {MaterialYou.s("Compact", "Компактно"), MaterialYou.s("Standard", "Стандартно"), MaterialYou.s("Roomy", "Просторно")};
-            for (int i = 0; i < 3; i++) {
-                final int level = i;
-                final TextView chip = new TextView(context);
-                chip.setText(names[i]);
-                chip.setGravity(Gravity.CENTER);
-                chip.setTextSize(14);
-                chip.setTypeface(AndroidUtilities.bold());
-                chip.setPadding(dp(8), dp(12), dp(8), dp(12));
-                chip.setOnClickListener(v -> {
-                    MaterialYou.setDensity(level);
-                    refresh();
-                });
-                chips[i] = chip;
-                addView(chip, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f, 4, 0, 4, 0));
-            }
-        }
-
-        void refresh() {
-            final int current = MaterialYou.density();
-            for (int i = 0; i < chips.length; i++) {
-                final boolean on = i == current;
-                chips[i].setBackground(Theme.createRoundRectDrawable((int) MaterialYou.radius(18),
-                    Theme.getColor(on ? Theme.key_featuredStickers_addButton : Theme.key_windowBackgroundGray)));
-                chips[i].setTextColor(Theme.getColor(on ? Theme.key_featuredStickers_buttonText : Theme.key_windowBackgroundWhiteBlackText));
             }
         }
     }
@@ -1139,7 +1238,11 @@ public class NullgramSettingsActivity extends BaseFragment {
                 public void onSeekBarDrag(boolean stop, float progress) {
                     if (stop) {
                         MaterialYou.setCornerScale(0.3f + 1.3f * progress);
+                    } else {
+                        MaterialYou.previewCornerScale(0.3f + 1.3f * progress);
                     }
+                    refreshColors();
+                    listView.invalidate();
                 }
             });
             addView(seek, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 38, Gravity.CENTER_VERTICAL, 6, 4, 6, 4));
@@ -1171,47 +1274,6 @@ public class NullgramSettingsActivity extends BaseFragment {
                 }
             });
             addView(extras, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
-        }
-    }
-
-    private static class Swatch extends View {
-        private final int color;
-        private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint check = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Path path = new Path();
-        private boolean selected;
-
-        Swatch(Context context, int color) {
-            super(context);
-            this.color = color;
-            fill.setColor(color);
-            check.setColor(0xFFFFFFFF);
-            check.setStyle(Paint.Style.STROKE);
-            check.setStrokeWidth(dp(2.5f));
-            check.setStrokeCap(Paint.Cap.ROUND);
-            check.setStrokeJoin(Paint.Join.ROUND);
-        }
-
-        void setSelectedColor(int seed) {
-            final boolean now = (seed | 0xFF000000) == (color | 0xFF000000);
-            if (now != selected) {
-                selected = now;
-                invalidate();
-            }
-        }
-
-        @Override
-        protected void onDraw(Canvas canvas) {
-            final float cx = getWidth() / 2f, cy = getHeight() / 2f;
-            final float r = Math.min(getWidth(), getHeight()) / 2f - dp(2);
-            canvas.drawCircle(cx, cy, r, fill);
-            if (selected) {
-                path.reset();
-                path.moveTo(cx - r * 0.38f, cy + r * 0.02f);
-                path.lineTo(cx - r * 0.08f, cy + r * 0.32f);
-                path.lineTo(cx + r * 0.42f, cy - r * 0.26f);
-                canvas.drawPath(path, check);
-            }
         }
     }
 }

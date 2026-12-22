@@ -3,11 +3,7 @@ package org.telegram.ui.Components;
 import static org.telegram.messenger.AndroidUtilities.dp;
 
 import android.content.Context;
-import android.graphics.Canvas;
-import android.graphics.Paint;
-import android.graphics.Path;
 import android.view.Gravity;
-import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -24,7 +20,7 @@ import org.telegram.ui.Cells.TextCheckCell;
 
 public class MaterialYouSheet extends BottomSheet {
 
-    private final Swatch[] swatches = new Swatch[MaterialYou.PRESETS.length];
+    private final ColorSwatch[] swatches = new ColorSwatch[MaterialYou.PRESETS.length];
 
     public MaterialYouSheet(Context context) {
         super(context, false);
@@ -43,17 +39,17 @@ public class MaterialYouSheet extends BottomSheet {
             row.setGravity(Gravity.CENTER_VERTICAL);
             for (int i = start; i < Math.min(start + perRow, MaterialYou.PRESETS.length); i++) {
                 final int color = MaterialYou.PRESETS[i];
-                final Swatch s = new Swatch(context, color);
+                final ColorSwatch s = new ColorSwatch(context, color);
                 swatches[i] = s;
                 s.setOnClickListener(v -> {
                     MaterialYou.setSeed(color);
-                    refreshSelection();
+                    refreshSelection(true);
                 });
                 row.addView(s, LayoutHelper.createLinear(0, 48, 1f, Gravity.CENTER, 0, 4, 0, 4));
             }
             root.addView(row, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
         }
-        refreshSelection();
+        refreshSelection(false);
 
         root.addView(label(context, MaterialYou.s("Roundness", "Скругление")));
         final SeekBarView seek = new SeekBarView(context);
@@ -147,10 +143,10 @@ public class MaterialYouSheet extends BottomSheet {
         root.addView(cell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 50));
     }
 
-    private void refreshSelection() {
-        for (Swatch s : swatches) {
+    private void refreshSelection(boolean animated) {
+        for (ColorSwatch s : swatches) {
             if (s != null) {
-                s.setSelectedColor(MaterialYou.getSeed());
+                s.setSelectedColor(MaterialYou.isWallpaperColor() ? 0 : MaterialYou.getSeed(), animated);
             }
         }
     }
@@ -182,46 +178,5 @@ public class MaterialYouSheet extends BottomSheet {
         t.setTextColor(Theme.getColor(Theme.key_dialogTextGray2));
         t.setPadding(0, 0, 0, dp(8));
         return t;
-    }
-
-    private static class Swatch extends View {
-        private final int color;
-        private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint check = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Path checkPath = new Path();
-        private boolean selected;
-
-        Swatch(Context context, int color) {
-            super(context);
-            this.color = color;
-            fill.setColor(color);
-            check.setColor(0xFFFFFFFF);
-            check.setStyle(Paint.Style.STROKE);
-            check.setStrokeWidth(dp(2.5f));
-            check.setStrokeCap(Paint.Cap.ROUND);
-            check.setStrokeJoin(Paint.Join.ROUND);
-        }
-
-        void setSelectedColor(int seed) {
-            final boolean now = (seed | 0xFF000000) == (color | 0xFF000000);
-            if (now != selected) {
-                selected = now;
-                invalidate();
-            }
-        }
-
-        @Override
-        protected void onDraw(Canvas canvas) {
-            final float cx = getWidth() / 2f, cy = getHeight() / 2f;
-            final float r = Math.min(getWidth(), getHeight()) / 2f - dp(2);
-            canvas.drawCircle(cx, cy, r, fill);
-            if (selected) {
-                checkPath.reset();
-                checkPath.moveTo(cx - r * 0.38f, cy + r * 0.02f);
-                checkPath.lineTo(cx - r * 0.08f, cy + r * 0.32f);
-                checkPath.lineTo(cx + r * 0.42f, cy - r * 0.26f);
-                canvas.drawPath(checkPath, check);
-            }
-        }
     }
 }

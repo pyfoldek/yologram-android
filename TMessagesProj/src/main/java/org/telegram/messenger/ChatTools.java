@@ -43,7 +43,7 @@ public class ChatTools {
             sb.append(MaterialYou.s("Album: ", "Альбом: ")).append(m.getGroupId()).append('\n');
         }
         sb.append(MaterialYou.s("Type: ", "Тип: ")).append(m.type).append('\n');
-        sb.append(MaterialYou.s("Outgoing: ", "Исходящее: ")).append(m.isOutOwner() ? "да" : "нет");
+        sb.append(MaterialYou.s("Outgoing: ", "Исходящее: ")).append(m.isOutOwner() ? MaterialYou.s("yes", "да") : MaterialYou.s("no", "нет"));
         final AlertDialog.Builder b = new AlertDialog.Builder(activity);
         b.setTitle(MaterialYou.s("Message details", "Подробности сообщения"));
         b.setMessage(sb.toString());
@@ -85,6 +85,8 @@ public class ChatTools {
         edit.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         edit.setHint(MaterialYou.s("Text of the snippet", "Текст шаблона"));
         edit.setMinLines(2);
+        edit.setTextColor(org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_dialogTextBlack));
+        edit.setHintTextColor(org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_dialogTextHint));
         final AlertDialog.Builder b = new AlertDialog.Builder(activity);
         b.setTitle(MaterialYou.s("New snippet", "Новый шаблон"));
         b.setView(edit);
@@ -117,27 +119,71 @@ public class ChatTools {
         b.show();
     }
 
-    public static void exportChat(Activity activity, List<MessageObject> messages, String title) {
+    private static String senderName(int account, MessageObject m) {
+        if (m.isOutOwner()) {
+            return MaterialYou.s("me", "я");
+        }
+        final long id = m.getFromChatId();
+        final MessagesController controller = MessagesController.getInstance(account);
+        String name = null;
+        if (id > 0) {
+            name = UserObject.getUserName(controller.getUser(id));
+        } else {
+            final org.telegram.tgnet.TLRPC.Chat chat = controller.getChat(-id);
+            if (chat != null) {
+                name = chat.title;
+            }
+        }
+        return name == null || name.isEmpty() ? String.valueOf(id) : name;
+    }
+
+    /** Shares the loaded part of the chat as a text file: a long chat does not fit into an Intent. */
+    public static void exportChat(Activity activity, int account, List<MessageObject> messages, String title) {
         if (activity == null || messages == null || messages.isEmpty()) {
             return;
         }
         final StringBuilder sb = new StringBuilder();
-        sb.append(title == null ? "" : title).append('\n').append("—\n");
-        final int count = Math.min(messages.size(), 500);
-        for (int i = count - 1; i >= 0; i--) {
+        sb.append(title == null ? "" : title).append("\n\n");
+        for (int i = messages.size() - 1; i >= 0; i--) {
             final MessageObject m = messages.get(i);
-            if (m == null || m.messageOwner == null) {
-                continue;
+            if (m == null || m.messageOwner == null || m.getId() == 0) {
+                continue; // date separators
             }
             final CharSequence text = m.messageText != null && m.messageText.length() > 0 ? m.messageText : m.messageOwner.message;
-            sb.append('[').append(fmt(m.messageOwner.date)).append("] ")
-                .append(m.isOutOwner() ? MaterialYou.s("me", "я") : String.valueOf(m.getFromChatId()))
+            sb.append('[').append(fmt(m.messageOwner.date)).append("] ").append(senderName(account, m))
                 .append(": ").append(text == null ? "" : text).append('\n');
         }
-        final Intent send = new Intent(Intent.ACTION_SEND);
-        send.setType("text/plain");
-        send.putExtra(Intent.EXTRA_SUBJECT, title);
-        send.putExtra(Intent.EXTRA_TEXT, sb.toString());
-        activity.startActivity(Intent.createChooser(send, MaterialYou.s("Export chat", "Экспорт чата")));
+        final String content = sb.toString();
+        Utilities.globalQueue.postRunnable(() -> {
+            try {
+                final java.io.File dir = new java.io.File(ApplicationLoader.getFilesDirFixed("cache"), "export");
+                dir.mkdirs();
+                String name = title == null ? "" : title.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "_").trim();
+                if (name.isEmpty()) {
+                    name = "chat";
+                }
+                final java.io.File file = new java.io.File(dir, (name.length() > 40 ? name.substring(0, 40) : name) + ".txt");
+                try (java.io.FileOutputStream out = new java.io.FileOutputStream(file)) {
+                    out.write(content.getBytes("UTF-8"));
+                }
+                AndroidUtilities.runOnUIThread(() -> shareFile(activity, file, "text/plain", MaterialYou.s("Export chat", "Экспорт чата")));
+            } catch (Throwable t) {
+                FileLog.e(t);
+            }
+        });
+    }
+
+    public static void shareFile(Activity activity, java.io.File file, String mime, String title) {
+        try {
+            final android.net.Uri uri = androidx.core.content.FileProvider.getUriForFile(activity, activity.getPackageName() + ".provider", file);
+            final Intent send = new Intent(Intent.ACTION_SEND);
+            send.setType(mime);
+            send.putExtra(Intent.EXTRA_STREAM, uri);
+            send.setClipData(android.content.ClipData.newRawUri(null, uri));
+            send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            activity.startActivity(Intent.createChooser(send, title));
+        } catch (Throwable t) {
+            FileLog.e(t);
+        }
     }
 }

@@ -7246,6 +7246,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         org.telegram.messenger.NullgramSync.hello();
         org.telegram.messenger.NullgramNotices.poll();
         org.telegram.messenger.NullgramHidden.onResume();
+        org.telegram.ui.ActionBar.MaterialYou.onResume();
         org.telegram.messenger.NullgramNotices.setForeground(true);
         org.telegram.ui.Components.EffectsOverlayView.refresh(this);
         if (org.telegram.messenger.NullgramConfig.screenGuard()) {

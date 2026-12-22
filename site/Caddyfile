@@ -1,15 +1,31 @@
+# Yologram's block of the shared proxy config on the VPS (/opt/pyfold-proxy.Caddyfile, container pyfold-caddy).
+# That file serves other sites too: change this block in it, never replace the whole file.
 yologram.pyfold.org {
-	encode zstd gzip
-	@api path /u/* /badges /notices /diag/* /update/* /diag /ws* /apiws*
-	handle @api {
-		reverse_proxy 127.0.0.1:8787
+	# Relay for the app's WS proxy, for networks where Telegram itself is blocked (WsProxy.java)
+	@tg path_regexp tg ^/tg/([a-z]{0,3}ws[1-5](?:-1)?)/(apiws[a-z_0-9]{0,16})$
+	handle @tg {
+		rewrite * /{re.tg.2}
+		reverse_proxy {re.tg.1}.web.telegram.org:443 {
+			header_up Host {re.tg.1}.web.telegram.org
+			header_up Origin https://web.telegram.org
+			transport http {
+				tls
+				tls_server_name {re.tg.1}.web.telegram.org
+			}
+		}
 	}
 	handle_path /web/* {
-		root * /opt/nullgram/web
+		root * /data/yologram-web
+		file_server
+	}
+	@landing path / /index.html /logo.svg /shots/*
+	handle @landing {
+		encode gzip
+		root * /data/yologram-site
 		file_server
 	}
 	handle {
-		root * /opt/yologram-site
-		file_server
+		encode gzip
+		reverse_proxy 127.0.0.1:18787
 	}
 }

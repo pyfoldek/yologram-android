@@ -154,7 +154,7 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
 
 <header class="hero" id="top"><div class="wrap">
   <div>
-    <span class="chip"><svg><use href="#i-pal"/></svg>Неофициальный клиент Telegram · 13.2.2</span>
+    <span class="chip"><svg><use href="#i-pal"/></svg>Неофициальный клиент Telegram · <span data-ver>13.4.6</span></span>
     <h1>Telegram, который <em>подстраивается</em> под вас</h1>
     <p class="lead">Material You, режим призрака, сохранение удалённых сообщений, до 16 аккаунтов и никакой рекламы.</p>
     <div class="cta">
@@ -162,7 +162,7 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
       <a class="btn t lg" href="/web/"><svg><use href="#i-web"/></svg>Открыть веб</a>
       <a class="btn o lg" href="https://forgejo.pyfold.org/pyfoldowner/yologram"><svg><use href="#i-code"/></svg>Исходный код</a>
     </div>
-    <div class="facts"><span>Android 7.0+</span><span>≈ 69 МБ</span><span>GPL v2</span><span>Автор: <a href="https://t.me/pyfold" style="color:var(--pri)">@pyfold</a></span></div>
+    <div class="facts"><span>Android 7.0+</span><span>≈ <span data-size>54</span> МБ</span><span>GPL v2</span><span>Автор: <a href="https://t.me/pyfold" style="color:var(--pri)">@pyfold</a></span></div>
   </div>
   <div class="phones">
     <div class="phone p1"><div class="scr"><img src="shots/chats.jpg" alt="Список чатов"></div></div>
@@ -209,7 +209,7 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
   <div class="links">
     <a class="link rv" href="https://forgejo.pyfold.org/pyfoldowner/yologram"><span class="ico"><svg><use href="#i-code"/></svg></span><span><b>Исходный код</b><small>Forgejo · GPL v2</small></span><svg><use href="#i-arrow"/></svg></a>
     <a class="link rv" href="https://t.me/pyfold" id="channel"><span class="ico"><svg><use href="#i-send"/></svg></span><span><b>Канал в Telegram</b><small>Новости и обновления</small></span><svg><use href="#i-arrow"/></svg></a>
-    <a class="link rv" href="/update/app.apk" download><span class="ico"><svg><use href="#i-dl"/></svg></span><span><b>Скачать APK</b><small>Последняя версия 13.2.2</small></span><svg><use href="#i-arrow"/></svg></a>
+    <a class="link rv" href="/update/app.apk" download><span class="ico"><svg><use href="#i-dl"/></svg></span><span><b>Скачать APK</b><small>Последняя версия <span data-ver>13.4.6</span></small></span><svg><use href="#i-arrow"/></svg></a>
   </div>
   <div class="about rv" style="margin-top:12px">
     <div class="av">П</div>
@@ -222,6 +222,10 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
 <script>
 const io=new IntersectionObserver(e=>e.forEach(x=>{if(x.isIntersecting){x.target.classList.add('v');io.unobserve(x.target)}}),{threshold:.12});
 document.querySelectorAll('.rv').forEach(e=>io.observe(e));
+// the published build describes itself, so the page never falls behind a release
+fetch('/update/latest.json').then(r=>r.ok?r.json():null).then(j=>{if(!j)return;
+if(j.versionName)document.querySelectorAll('[data-ver]').forEach(e=>e.textContent=j.versionName);
+if(j.size)document.querySelectorAll('[data-size]').forEach(e=>e.textContent=Math.round(j.size/1048576))}).catch(()=>{});
 </script>
 </body>
 </html>

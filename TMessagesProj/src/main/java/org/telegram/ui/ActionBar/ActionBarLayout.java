@@ -1987,8 +1987,9 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                     } else {
                         interpolated = CubicBezierInterpolator.EASE_OUT_QUINT.getInterpolation(animationProgress);
                     }
-                } else if (org.telegram.messenger.NullgramConfig.animations() && open) {
-                    interpolated = overshootInterpolator.getInterpolation(animationProgress);
+                } else if (org.telegram.messenger.NullgramConfig.animations()) {
+                    // quick start and a long soft landing; an overshoot here would uncover the screen behind the edge
+                    interpolated = CubicBezierInterpolator.EASE_OUT_QUINT.getInterpolation(animationProgress);
                 } else {
                     interpolated = decelerateInterpolator.getInterpolation(animationProgress);
                 }
@@ -2024,7 +2025,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                         containerView.invalidate();
                         invalidate();
                     } else {
-                        containerViewBack.setTranslationX(dp(48) * interpolated);
+                        containerViewBack.setTranslationX(dp(org.telegram.messenger.NullgramConfig.animations() ? 80 : 48) * interpolated);
                     }
                 }
                 if (animationProgress < 1) {

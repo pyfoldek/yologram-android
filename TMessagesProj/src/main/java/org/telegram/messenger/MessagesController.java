@@ -17049,7 +17049,7 @@ public class MessagesController extends BaseController implements NotificationCe
             } else if (baseUpdate instanceof TL_update.TL_updateDeleteMessages) {
                 TL_update.TL_updateDeleteMessages update = (TL_update.TL_updateDeleteMessages) baseUpdate;
                 if (GhostMode.isKeepDeleted()) {
-                    GhostMode.markDeleted(0, update.messages);
+                    GhostMode.markDeleted(currentAccount, 0, update.messages);
                 } else {
                     if (deletedMessages == null) {
                         deletedMessages = new LongSparseArray<>();
@@ -17584,7 +17584,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 }
                 final long deletedDialogId = -update.channel_id;
                 if (GhostMode.isKeepDeleted()) {
-                    GhostMode.markDeleted(deletedDialogId, update.messages);
+                    GhostMode.markDeleted(currentAccount, deletedDialogId, update.messages);
                 } else {
                     if (deletedMessages == null) {
                         deletedMessages = new LongSparseArray<>();

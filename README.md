@@ -2,6 +2,16 @@
   <img src="docs/banner.svg" alt="Yologram" width="100%">
 </p>
 
+<p align="center">Telegram с режимом призрака: видно удалённое, не видно, что ты прочитал</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Android-7+-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android 7+">
+  <a href="https://github.com/DrKLO/Telegram"><img src="https://img.shields.io/badge/основа-Telegram_13.4.6-6750A4?style=for-the-badge" alt="основа: Telegram 13.4.6"></a>
+  <img src="https://img.shields.io/badge/лицензия-GPL--2.0-4F378B?style=for-the-badge" alt="лицензия: GPL-2.0">
+</p>
+
+<p align="center"><a href="https://yologram.pyfold.org"><b>Скачать</b></a> · <a href="https://yolo.pyfold.org">Все приложения Yolo</a></p>
+
 ## Скриншоты
 
 <p align="center">

@@ -1255,12 +1255,10 @@ public class ChatActivity extends BaseFragment implements
     public final static int OPTION_FORWARD = 2;
     public final static int OPTION_COPY = 3;
     public final static int OPTION_EDIT_HISTORY = 9301;
-    private final static int silent_read = 9302;
     public final static int OPTION_DETAILS = 9303;
+    public final static int OPTION_REMIND = 9307;
     public final static int OPTION_REPEAT = 9304;
-    private final static int snippets_menu = 9304;
-    private final static int export_chat = 9305;
-    private final static int chat_stats = 9306;
+    private final static int chat_tools = 9304;
     public final static int OPTION_SAVE_TO_GALLERY = 4;
     public final static int OPTION_APPLY_LOCALIZATION_OR_THEME = 5;
     public final static int OPTION_SHARE = 6;
@@ -4094,19 +4092,8 @@ public class ChatActivity extends BaseFragment implements
                     getSendMessagesHelper().sendMessage(SendMessagesHelper.SendMessageParams.of("/help", dialog_id, null, null, null, false, null, null, null, true, 0, 0, null, false));
                 } else if (id == bot_settings) {
                     getSendMessagesHelper().sendMessage(SendMessagesHelper.SendMessageParams.of("/settings", dialog_id, null, null, null, false, null, null, null, true, 0, 0, null, false));
-                } else if (id == snippets_menu) {
-                    org.telegram.messenger.ChatTools.showSnippets(getParentActivity(), t -> chatActivityEnterView.setFieldText(t));
-                } else if (id == chat_stats) {
-                    org.telegram.ui.Components.ChatStatsSheet.show(getParentActivity(), currentAccount, dialog_id, currentUser != null ? UserObject.getUserName(currentUser) : (currentChat != null ? currentChat.title : ""));
-                } else if (id == export_chat) {
-                    final String exportTitle = currentUser != null ? UserObject.getUserName(currentUser) : (currentChat != null ? currentChat.title : "");
-                    org.telegram.messenger.ChatTools.exportChat(getParentActivity(), currentAccount, messages, exportTitle);
-                } else if (id == silent_read) {
-                    final boolean on = !NullgramConfig.isSilentChat(dialog_id);
-                    NullgramConfig.setSilentChat(dialog_id, on);
-                    android.widget.Toast.makeText(getParentActivity(), on
-                        ? MaterialYou.s("Silent read ON: this chat is not marked as read for others", "Тихое прочтение ВКЛ: чат не отмечается прочитанным для других")
-                        : MaterialYou.s("Silent read OFF", "Тихое прочтение ВЫКЛ"), android.widget.Toast.LENGTH_SHORT).show();
+                } else if (id == chat_tools) {
+                    showChatTools();
                 } else if (id == search) {
                     openSearchWithText(isSupportedTags() ? "" : null);
                 } else if (id == translate) {
@@ -4514,10 +4501,7 @@ public class ChatActivity extends BaseFragment implements
                 }
             }
 
-            headerItem.lazilyAddSubItem(silent_read, R.drawable.msg_seen, MaterialYou.s("Silent read (on/off)", "Тихое прочтение (вкл/выкл)"));
-            headerItem.lazilyAddSubItem(snippets_menu, R.drawable.msg_message, MaterialYou.s("Snippets", "Шаблоны ответов"));
-            headerItem.lazilyAddSubItem(chat_stats, R.drawable.msg_stats, MaterialYou.s("Chat statistics", "Статистика чата"));
-            headerItem.lazilyAddSubItem(export_chat, R.drawable.msg_download, MaterialYou.s("Export chat (text)", "Экспорт чата (текст)"));
+            headerItem.lazilyAddSubItem(chat_tools, R.drawable.msg_customize, MaterialYou.s("Chat tools", "Инструменты чата"));
             if (searchItem != null) {
                 headerItem.lazilyAddSubItem(search, R.drawable.msg_search, LocaleController.getString(R.string.Search));
             }
@@ -13162,6 +13146,62 @@ public class ChatActivity extends BaseFragment implements
             }
         }
         return groupedMessages;
+    }
+
+    private void showChatTools() {
+        if (getParentActivity() == null) {
+            return;
+        }
+        final String title = currentUser != null ? UserObject.getUserName(currentUser) : (currentChat != null ? currentChat.title : "");
+        new org.telegram.ui.Components.ChatToolsSheet(getParentActivity(), title, NullgramConfig.isSilentChat(dialog_id), new org.telegram.ui.Components.ChatToolsSheet.Actions() {
+            @Override
+            public void statistics() {
+                org.telegram.ui.Components.ChatStatsSheet.show(getParentActivity(), currentAccount, dialog_id, title);
+            }
+
+            @Override
+            public void highlights() {
+                org.telegram.ui.Components.HighlightsSheet.show(getParentActivity(), currentAccount, dialog_id, title, id -> scrollToMessageId(id, 0, true, 0, true, 0));
+            }
+
+            @Override
+            public void firstMessage() {
+                jumpToDate(1375315200); // August 2013: before the first message anyone could have sent
+            }
+
+            @Override
+            public void silentRead() {
+                final boolean on = !NullgramConfig.isSilentChat(dialog_id);
+                NullgramConfig.setSilentChat(dialog_id, on);
+                BulletinFactory.of(ChatActivity.this).createSimpleBulletin(R.raw.info, on
+                    ? MaterialYou.s("Others won't see that you read this chat", "Собеседники не увидят, что ты прочитал этот чат")
+                    : MaterialYou.s("Silent read is off", "Тихое чтение выключено")).show();
+            }
+
+            @Override
+            public void snippets() {
+                org.telegram.messenger.ChatTools.showSnippets(getParentActivity(), t -> chatActivityEnterView.setFieldText(t));
+            }
+
+            @Override
+            public void export() {
+                org.telegram.messenger.ChatTools.exportChat(getParentActivity(), currentAccount, messages, title);
+            }
+        }).show();
+    }
+
+    private void showRemind(MessageObject message) {
+        if (message == null || getParentActivity() == null) {
+            return;
+        }
+        final Utilities.Callback<Integer> schedule = date -> {
+            final boolean ok = org.telegram.ui.Components.RemindSheet.schedule(currentAccount, message, date);
+            BulletinFactory.of(this).createSimpleBulletin(ok ? R.raw.saved_messages : R.raw.error, ok
+                ? MaterialYou.s("I'll remind you: ", "Напомню: ") + LocaleController.formatDateTime(date, true)
+                : MaterialYou.s("This message can't be copied to Saved Messages", "Это сообщение нельзя скопировать в «Избранное»")).show();
+        };
+        new org.telegram.ui.Components.RemindSheet(getParentActivity(), message.messageText, schedule,
+            () -> AlertsCreator.createScheduleDatePickerDialog(getParentActivity(), getUserConfig().getClientUserId(), (notify, date, repeat) -> schedule.run(date), themeDelegate)).show();
     }
 
     public void jumpToDate(int date) {
@@ -35055,6 +35095,10 @@ public class ChatActivity extends BaseFragment implements
                 }
                 break;
             }
+            case OPTION_REMIND: {
+                showRemind(selectedObject);
+                break;
+            }
             case OPTION_DETAILS: {
                 org.telegram.messenger.ChatTools.showDetails(getParentActivity(), selectedObject);
                 break;
@@ -47464,6 +47508,11 @@ public class ChatActivity extends BaseFragment implements
             }
 
             if (selectedObject != null) {
+                if (chatMode == MODE_DEFAULT && currentEncryptedChat == null && selectedObject.getId() > 0 && allowChatActions && !noforwardsOrPaidMedia && !isEphemeral && selectedObject.canForwardMessage()) {
+                    items.add(MaterialYou.s("Remind me", "Напомнить"));
+                    options.add(OPTION_REMIND);
+                    icons.add(R.drawable.msg_notifications);
+                }
                 items.add(MaterialYou.s("Details", "Подробности"));
                 options.add(OPTION_DETAILS);
                 icons.add(R.drawable.msg_info);

@@ -410,8 +410,10 @@ public class EffectsOverlayView extends View implements SensorEventListener {
             if (cueIdle && !NullgramConfig.snow()) {
                 // nothing is moving: wake up a few times a second instead of every frame
                 postInvalidateDelayed(120);
-            } else {
+            } else if (NullgramConfig.motionCues()) {
                 postInvalidateOnAnimation();
+            } else {
+                postInvalidateDelayed(14); // slow flakes need no 120 frames a second of the whole window
             }
         }
     }

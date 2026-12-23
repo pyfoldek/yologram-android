@@ -2879,6 +2879,27 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
             castItem.addView(castItemButton, 0, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
             updateColors();
         }
+        final int sleepLeft = org.telegram.messenger.SleepTimer.minutesLeft();
+        final ItemOptions sleep = o.makeSwipeback();
+        sleep.add(R.drawable.ic_ab_back, getString(R.string.Back), o::closeSwipeback);
+        sleep.addGap();
+        for (final int minutes : new int[]{15, 30, 45, 60, 90}) {
+            sleep.add(R.drawable.msg_mute_1h, minutes + org.telegram.ui.ActionBar.MaterialYou.s(" min", " мин"), () -> {
+                org.telegram.messenger.SleepTimer.start(minutes);
+                o.dismiss();
+                BulletinFactory.of((FrameLayout) containerView, resourcesProvider).createSimpleBulletin(R.raw.timer_3, org.telegram.ui.ActionBar.MaterialYou.s("Playback stops in " + minutes + " min", "Музыка остановится через " + minutes + " мин")).show();
+            });
+        }
+        if (sleepLeft > 0) {
+            sleep.add(R.drawable.msg_cancel, org.telegram.ui.ActionBar.MaterialYou.s("Turn off", "Выключить"), true, () -> {
+                org.telegram.messenger.SleepTimer.cancel();
+                o.dismiss();
+            });
+        }
+        o.add(R.drawable.msg_mute_1h, sleepLeft > 0 ? org.telegram.ui.ActionBar.MaterialYou.s("Sleep timer: " + sleepLeft + " min", "Таймер сна: " + sleepLeft + " мин") : org.telegram.ui.ActionBar.MaterialYou.s("Sleep timer", "Таймер сна"), () -> o.openSwipeback(sleep));
+        if (o.getLast() != null) {
+            o.getLast().setRightIcon(R.drawable.msg_arrowright);
+        }
         o.addIf(isMyList(), R.drawable.msg_delete, getString(R.string.ProfilePlaylistRemoveFromProfile), true, () -> {
             o.dismiss();
             onSubItemClick(7);

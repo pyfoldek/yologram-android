@@ -10,27 +10,41 @@ import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
 
 import org.telegram.SQLite.SQLiteCursor;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.LocaleController;
+import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesStorage;
-import org.telegram.ui.ActionBar.BottomSheet;
+import org.telegram.tgnet.NativeByteBuffer;
+import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.MaterialYou;
 
+import java.util.ArrayList;
 import java.util.Calendar;
+import java.util.HashMap;
 import java.util.TreeSet;
 
 /** Statistics of one chat, counted on the phone from the messages already stored there. Nothing is requested or sent. */
-public class ChatStatsSheet extends BottomSheet {
+public class ChatStatsSheet extends YologramSheet {
 
-    private static class Stats {
-        int total, mine, media, activeDays, streak, firstDate;
-        final int[] hours = new int[24];
-        final int[] weekdays = new int[7]; // from Monday
+    public static class Author {
+        public final String name;
+        public final int count;
+
+        public Author(String name, int count) {
+            this.name = name;
+            this.count = count;
+        }
+    }
+
+    public static class Stats {
+        public int total, mine, media, activeDays, streak, firstDate, scanned;
+        public final ArrayList<Author> authors = new ArrayList<>();
+        public final int[] hours = new int[24];
+        public final int[] weekdays = new int[7]; // from Monday
     }
 
     public static void show(Context context, int account, long dialogId, String title) {
@@ -74,6 +88,9 @@ public class ChatStatsSheet extends BottomSheet {
                 cursor.dispose();
             }
         }
+        if (dialogId < 0) {
+            loadAuthors(storage, dialogId, s);
+        }
         s.activeDays = days.size();
         long previous = Long.MIN_VALUE;
         int run = 0;
@@ -85,15 +102,41 @@ public class ChatStatsSheet extends BottomSheet {
         return s;
     }
 
-    private static TextView text(Context context, CharSequence t, int size, int color, boolean bold) {
-        final TextView v = new TextView(context);
-        v.setText(t);
-        v.setTextSize(size);
-        v.setTextColor(color);
-        if (bold) {
-            v.setTypeface(AndroidUtilities.bold());
+    private static void loadAuthors(MessagesStorage storage, long dialogId, Stats s) {
+        final HashMap<Long, Integer> counts = new HashMap<>();
+        SQLiteCursor cursor = null;
+        try {
+            cursor = storage.getDatabase().queryFinalized("SELECT data FROM messages_v2 WHERE uid = " + dialogId + " AND mid > 0 ORDER BY date DESC LIMIT 2000");
+            while (cursor.next()) {
+                final NativeByteBuffer data = cursor.byteBufferValue(0);
+                if (data == null) {
+                    continue;
+                }
+                final TLRPC.Message m = TLRPC.Message.TLdeserialize(data, data.readInt32(false), false);
+                data.reuse();
+                if (m != null && m.from_id != null) {
+                    s.scanned++;
+                    counts.merge(MessageObject.getPeerId(m.from_id), 1, Integer::sum);
+                }
+            }
+        } catch (Exception e) {
+            FileLog.e(e);
+        } finally {
+            if (cursor != null) {
+                cursor.dispose();
+            }
         }
-        return v;
+        final ArrayList<Long> ids = new ArrayList<>(counts.keySet());
+        ids.sort((a, b) -> Integer.compare(counts.get(b), counts.get(a)));
+        for (int i = 0; i < ids.size() && s.authors.size() < 5; i++) {
+            final String name = HighlightsSheet.name(storage, ids.get(i));
+            if (name != null) {
+                s.authors.add(new Author(name, counts.get(ids.get(i))));
+            }
+        }
+        if (s.authors.size() < 2) {
+            s.authors.clear(); // a channel writes everything itself
+        }
     }
 
     private static String number(int n) {
@@ -123,17 +166,9 @@ public class ChatStatsSheet extends BottomSheet {
         root.addView(row, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 8));
     }
 
-    private ChatStatsSheet(Context context, String name, Stats s) {
-        super(context, false);
+    public ChatStatsSheet(Context context, String name, Stats s) {
+        super(context, MaterialYou.s("Chat statistics", "Статистика чата"), name);
         final int onSurface = MaterialYou.role(MaterialYou.R_ON_SURFACE), variant = MaterialYou.role(MaterialYou.R_ON_SURFACE_VARIANT);
-        final LinearLayout root = new LinearLayout(context);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(20), dp(22), dp(20), dp(20));
-        root.addView(text(context, MaterialYou.s("Chat statistics", "Статистика чата"), 22, onSurface, true));
-        final TextView sub = text(context, name, 14, variant, false);
-        sub.setSingleLine(true);
-        sub.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        root.addView(sub, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 2, 0, 16));
 
         if (s.total == 0) {
             root.addView(text(context, MaterialYou.s("No messages of this chat are stored on the phone yet.", "На телефоне пока нет сообщений этого чата."), 15, variant, false));
@@ -145,6 +180,13 @@ public class ChatStatsSheet extends BottomSheet {
             pair(root, card(context, number(Math.round(s.total / (float) Math.max(1, s.activeDays))), MaterialYou.s("per active day", "в активный день"), false),
                 card(context, number(s.media), MaterialYou.s("with media or links", "с медиа и ссылками"), false));
 
+            if (!s.authors.isEmpty()) {
+                root.addView(text(context, MaterialYou.s("Who writes most", "Кто пишет чаще"), 15, onSurface, true), wide(12, 6));
+                for (Author a : s.authors) {
+                    root.addView(new AuthorRow(context, a, s.authors.get(0).count), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 40, 0, 0, 0, 6));
+                }
+                root.addView(text(context, MaterialYou.s("Among the last ", "Среди последних ") + number(s.scanned) + MaterialYou.s(" messages", " сообщений"), 13, variant, false));
+            }
             root.addView(text(context, MaterialYou.s("By hour", "По часам"), 15, onSurface, true), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 12, 0, 6));
             root.addView(new Bars(context, s.hours, new String[]{"0", null, null, null, null, null, "6", null, null, null, null, null, "12", null, null, null, null, null, "18", null, null, null, null, "23"}), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 104));
             root.addView(text(context, MaterialYou.s("By day of the week", "По дням недели"), 15, onSurface, true), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 14, 0, 6));
@@ -153,10 +195,47 @@ public class ChatStatsSheet extends BottomSheet {
             root.addView(text(context, MaterialYou.s("Counted from messages stored on this phone, since ", "Посчитано по сообщениям, сохранённым на этом телефоне, с ") + LocaleController.formatDateChat(s.firstDate) + ".", 13, variant, false),
                 LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 14, 0, 0));
         }
-        final ScrollView scroll = new ScrollView(context);
-        scroll.setVerticalScrollBarEnabled(false);
-        scroll.addView(root);
-        setCustomView(scroll);
+    }
+
+    /** A name on a bar whose length is the share of the most active author. */
+    private static class AuthorRow extends View {
+        private final Author author;
+        private final float share;
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final android.text.TextPaint text = new android.text.TextPaint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF rect = new RectF();
+        private final Springs.Value grow = new Springs.Value(this, 90f, 0.85f);
+
+        AuthorRow(Context context, Author author, int max) {
+            super(context);
+            this.author = author;
+            share = author.count / (float) Math.max(1, max);
+            text.setTextSize(dp(15));
+            setContentDescription(author.name + ", " + author.count);
+        }
+
+        @Override
+        protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            grow.set(0f);
+            post(() -> grow.to(1f));
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            final float r = Math.min(getHeight() / 2f, MaterialYou.radius(14));
+            rect.set(0, 0, getWidth(), getHeight());
+            paint.setColor(MaterialYou.role(MaterialYou.R_SURFACE_HIGHEST));
+            canvas.drawRoundRect(rect, r, r, paint);
+            rect.right = Math.max(2 * r, Math.min(getWidth(), getWidth() * share * grow.get()));
+            paint.setColor(MaterialYou.role(MaterialYou.R_SECONDARY_CONTAINER));
+            canvas.drawRoundRect(rect, r, r, paint);
+            text.setColor(MaterialYou.role(MaterialYou.R_ON_SURFACE));
+            final String count = number(author.count);
+            final float y = getHeight() / 2f - (text.ascent() + text.descent()) / 2f, countWidth = text.measureText(count);
+            canvas.drawText(count, getWidth() - dp(14) - countWidth, y, text);
+            canvas.drawText(android.text.TextUtils.ellipsize(author.name, text, getWidth() - countWidth - dp(42), android.text.TextUtils.TruncateAt.END).toString(), dp(14), y, text);
+        }
     }
 
     /** Bars that rise one after another; the tallest is filled with the accent colour. */

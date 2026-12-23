@@ -125,6 +125,11 @@ public class NullgramConfig {
     public static void setHidePhone(boolean v) { flag("hide_phone", v, true); }
     public static boolean confirmCalls() { return flag("confirm_calls", false); }
     public static void setConfirmCalls(boolean v) { flag("confirm_calls", v, true); }
+    public static boolean quietHours() { return flag("quiet_hours", false); }
+    public static void setQuietHours(boolean v) { flag("quiet_hours", v, true); }
+    public static int quietFrom() { return prefs().getInt("quiet_from", 23 * 60); }
+    public static int quietTo() { return prefs().getInt("quiet_to", 8 * 60); }
+    public static void setQuietRange(int from, int to) { prefs().edit().putInt("quiet_from", from).putInt("quiet_to", to).apply(); }
     public static boolean undoSend() { return flag("undo_send", false); }
     public static void setUndoSend(boolean v) { flag("undo_send", v, true); }
     public static boolean screenGuard() { return flag("screen_guard", false); }

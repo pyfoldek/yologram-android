@@ -74,6 +74,10 @@ jobs:
         with:
           name: Yologram-Release
           path: new
+      - uses: actions/download-artifact@v4
+        with:
+          name: Yologram-Debug
+          path: beta
       - name: Get the published version
         run: curl -fsSL https://yologram.pyfold.org/update/app.apk -o old.apk
       - name: Enable KVM

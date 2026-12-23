@@ -39,6 +39,10 @@
 -keep class org.telegram.messenger.NotificationBadge$* implements org.telegram.messenger.NotificationBadge$Badger {
     <init>();
 }
+# ThemeDescription finds views by field name (chatActivityEnterView -> messageEditText): unused fields still go away.
+-keepclassmembernames class org.telegram.ui.** {
+    !static !final <fields>;
+}
 -keep class org.telegram.messenger.camera.* { *; }
 -keep class org.telegram.messenger.secretmedia.* { *; }
 -keep class org.telegram.messenger.support.* { *; }

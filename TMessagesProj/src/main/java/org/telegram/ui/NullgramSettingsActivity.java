@@ -81,8 +81,8 @@ public class NullgramSettingsActivity extends BaseFragment {
     }
 
     private static final int C_ENABLED = 1, C_AMOLED = 2, C_GHOST = 4, C_KEEP_DELETED = 5,
-        C_EDIT_HISTORY = 6, C_SAVE_DISAPPEARING = 7, C_WS_PROXY = 8, C_FAST_DOWNLOADS = 9, C_NO_ADS = 10, C_CLEAN_LINKS = 11, C_HIDE_STORIES = 12, C_NO_SWIPE_REPLY = 13, C_HIDE_PHONE = 14, C_CONFIRM_CALLS = 15, C_SCREEN_GUARD = 16, C_DIAGNOSTICS = 17, C_HIDE_NOTIF_TEXT = 19, C_ANIMATIONS = 30, C_FAST_MODE = 31, C_SNOW = 32, C_MOTION = 33, C_WINTER_ICONS = 34, C_SHOW_BADGE = 35, C_STRIP_EXIF = 36, C_MOTION_ALWAYS = 37, C_SHOW_IDS = 38, C_FREE_TRANSLATE = 50, C_ROUND_BACK = 51, C_SYSTEM_EMOJI = 52, C_VOICE_HQ = 53, C_VOICE_NS = 54, C_VOICE_AGC = 55, C_CAMERA_FRONT = 56, C_CAMERA_GRID = 57, C_WALLPAPER_COLOR = 58, C_UNDO_SEND = 59;
-    private static final int B_WALLPAPER = 20, B_TOOLS_INFO = 21, B_HOME_WP = 22, B_HOME_WP_OFF = 23, B_UPDATE = 24, B_SET_PIN = 40, B_LOCK_NOW = 41, B_SET_DECOY = 42, B_ICON_IMPORT = 43, B_ICON_RESET = 44, B_PLUGIN_IMPORT = 45, B_CAMERA = 46, B_CATALOG = 47, B_BACKUP = 48, B_RESTORE = 49, B_CONFIRM = 60;
+        C_EDIT_HISTORY = 6, C_SAVE_DISAPPEARING = 7, C_WS_PROXY = 8, C_FAST_DOWNLOADS = 9, C_NO_ADS = 10, C_CLEAN_LINKS = 11, C_HIDE_STORIES = 12, C_NO_SWIPE_REPLY = 13, C_HIDE_PHONE = 14, C_CONFIRM_CALLS = 15, C_SCREEN_GUARD = 16, C_DIAGNOSTICS = 17, C_HIDE_NOTIF_TEXT = 19, C_ANIMATIONS = 30, C_FAST_MODE = 31, C_SNOW = 32, C_MOTION = 33, C_WINTER_ICONS = 34, C_SHOW_BADGE = 35, C_STRIP_EXIF = 36, C_MOTION_ALWAYS = 37, C_SHOW_IDS = 38, C_FREE_TRANSLATE = 50, C_ROUND_BACK = 51, C_SYSTEM_EMOJI = 52, C_VOICE_HQ = 53, C_VOICE_NS = 54, C_VOICE_AGC = 55, C_CAMERA_FRONT = 56, C_CAMERA_GRID = 57, C_WALLPAPER_COLOR = 58, C_UNDO_SEND = 59, C_QUIET = 61;
+    private static final int B_WALLPAPER = 20, B_TOOLS_INFO = 21, B_HOME_WP = 22, B_HOME_WP_OFF = 23, B_UPDATE = 24, B_SET_PIN = 40, B_LOCK_NOW = 41, B_SET_DECOY = 42, B_ICON_IMPORT = 43, B_ICON_RESET = 44, B_PLUGIN_IMPORT = 45, B_CAMERA = 46, B_CATALOG = 47, B_BACKUP = 48, B_RESTORE = 49, B_CONFIRM = 60, B_QUIET_RANGE = 62;
     private static final int REQ_ICON_PACK = 4431, REQ_PLUGIN = 4432, REQ_RESTORE = 4433;
     private final ArrayList<String> pluginFiles = new ArrayList<>();
     private ArrayList<org.telegram.messenger.PluginEngine.CatalogItem> catalog;
@@ -293,6 +293,8 @@ public class NullgramSettingsActivity extends BaseFragment {
                 presentFragment(new WallpapersListActivity(WallpapersListActivity.TYPE_ALL));
             } else if (item.viewType == VT_BUTTON && item.id == B_HOME_WP) {
                 org.telegram.ui.Components.HomeWallpaper.pick(getParentActivity());
+            } else if (item.viewType == VT_BUTTON && item.id == B_QUIET_RANGE) {
+                pickQuietRange();
             } else if (item.viewType == VT_BUTTON && item.id == B_CAMERA) {
                 presentFragment(new YologramCameraActivity());
             } else if (item.viewType == VT_BUTTON && item.id == B_CONFIRM) {
@@ -589,6 +591,14 @@ public class NullgramSettingsActivity extends BaseFragment {
         items.add(new Item(VT_CHECK, id, ru(en, ruText)).sub(subEn == null ? null : ru(subEn, subRu)));
     }
 
+    private void pickQuietRange() {
+        org.telegram.ui.Components.AlertsCreator.createTimePickerDialog(getContext(), ru("Quiet from", "Тишина с"), NullgramConfig.quietFrom(), 0, 24 * 60 - 1, from ->
+            org.telegram.messenger.AndroidUtilities.runOnUIThread(() -> org.telegram.ui.Components.AlertsCreator.createTimePickerDialog(getContext(), ru("Quiet until", "Тишина до"), NullgramConfig.quietTo(), 0, 24 * 60 - 1, to -> {
+                NullgramConfig.setQuietRange(from, to);
+                buildItems();
+            }), 250));
+    }
+
     private void footer(String en, String ruText) {
         items.add(new Item(VT_SHADOW, 0, ru(en, ruText)));
     }
@@ -632,7 +642,7 @@ public class NullgramSettingsActivity extends BaseFragment {
                 check(C_KEEP_DELETED, "Keep deleted messages", "Удалённые сообщения", "Messages deleted by others stay in the chat", "Удалённые собеседником сообщения остаются в чате");
                 check(C_EDIT_HISTORY, "Keep edit history", "История правок", "Long-press an edited message to see earlier versions", "Долгое нажатие на изменённое сообщение покажет прежние версии");
                 check(C_SAVE_DISAPPEARING, "Save disappearing media", "Исчезающие фото и видео", "Self-destructing photos and videos are saved", "Фото и видео с таймером сохраняются");
-                footer("Silent read per chat: open a chat → ⋮.", "Тихое прочтение для отдельного чата: открой чат → ⋮.");
+                footer("Silent read per chat: open a chat → ⋮ → Chat tools.", "Тихое чтение для отдельного чата: открой чат → ⋮ → Инструменты чата.");
                 items.add(new Item(VT_HEADER, 0, ru("Screen", "Экран")));
                 check(C_SCREEN_GUARD, "Block screenshots", "Запретить скриншоты", "Also hides the app in the recent apps list", "Скрывает приложение и в списке недавних");
                 check(C_HIDE_NOTIF_TEXT, "Hide text in notifications", "Скрывать текст в уведомлениях", "Notifications show no message text", "В уведомлениях не показывается текст сообщений");
@@ -645,6 +655,10 @@ public class NullgramSettingsActivity extends BaseFragment {
                 footer("", "");
                 break;
             case PAGE_CHATS:
+                items.add(new Item(VT_HEADER, 0, ru("Quiet hours", "Тихие часы")));
+                check(C_QUIET, "Silent notifications by the clock", "Тихие уведомления по расписанию", "Messages arrive without sound and vibration; calls still ring", "Сообщения приходят без звука и вибрации, звонки звонят как обычно");
+                items.add(new Item(VT_BUTTON, B_QUIET_RANGE, ru("Time: ", "Время: ") + org.telegram.messenger.QuietHours.range()));
+                footer("", "");
                 items.add(new Item(VT_HEADER, 0, ru("Performance", "Производительность")));
                 check(C_FAST_MODE, "Fast mode", "Быстрый режим", "Lighter glass effects, keeps the profile tab ready; smoother on weaker phones", "Облегчённые эффекты стекла, вкладка профиля всегда готова; плавнее на слабых телефонах");
                 footer("", "");
@@ -669,7 +683,7 @@ public class NullgramSettingsActivity extends BaseFragment {
                 check(C_CAMERA_GRID, "Chat camera: grid", "Камера в чате: сетка", "Rule-of-thirds lines over the open camera", "Линии третей поверх открытой камеры");
                 check(C_ROUND_BACK, "Round videos: back camera", "Кружки: задняя камера", "Start recording round videos with the back camera", "Запись кружков начинается с задней камеры");
                 check(C_CLEAN_LINKS, "Strip tracking from links", "Чистить ссылки от трекеров", "Removes utm and similar parameters", "Убирает utm и похожие параметры");
-                footer("In a chat: ⋮ → Snippets, Export, Silent read. Long-press a message → Details and Edit history.", "В чате: ⋮ → Шаблоны, Экспорт, Тихое прочтение. Долгое нажатие на сообщение → Подробности и История правок.");
+                footer("In a chat: ⋮ → Chat tools. Long-press a message → Remind me, Details and Edit history.", "В чате: ⋮ → Инструменты чата. Долгое нажатие на сообщение → Напомнить, Подробности и История правок.");
                 break;
             case PAGE_CONNECTION:
                 items.add(new Item(VT_HEADER, 0, ru("Network", "Сеть")));
@@ -816,6 +830,7 @@ public class NullgramSettingsActivity extends BaseFragment {
             case C_FAST_DOWNLOADS: return NullgramConfig.fastDownloads();
             case C_NO_ADS: return NullgramConfig.noAds();
             case C_HIDE_STORIES: return NullgramConfig.hideStories();
+            case C_QUIET: return NullgramConfig.quietHours();
             case C_UNDO_SEND: return NullgramConfig.undoSend();
             case C_NO_SWIPE_REPLY: return NullgramConfig.noSwipeReply();
             case C_HIDE_PHONE: return NullgramConfig.hidePhone();
@@ -890,6 +905,7 @@ public class NullgramSettingsActivity extends BaseFragment {
             case C_FAST_DOWNLOADS: NullgramConfig.setFastDownloads(v); break;
             case C_NO_ADS: NullgramConfig.setNoAds(v); break;
             case C_HIDE_STORIES: NullgramConfig.setHideStories(v); break;
+            case C_QUIET: NullgramConfig.setQuietHours(v); break;
             case C_UNDO_SEND: NullgramConfig.setUndoSend(v); break;
             case C_NO_SWIPE_REPLY: NullgramConfig.setNoSwipeReply(v); break;
             case C_HIDE_PHONE: NullgramConfig.setHidePhone(v); break;

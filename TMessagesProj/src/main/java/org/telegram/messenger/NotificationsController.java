@@ -4464,7 +4464,7 @@ public class NotificationsController extends BaseController implements Notificat
                 }
             }
 
-            if (!notifyDisabled && !preferences.getBoolean("sound_enabled_" + getSharedPrefKey(dialog_id, topicId), true)) {
+            if (!notifyDisabled && (QuietHours.isNow() || !preferences.getBoolean("sound_enabled_" + getSharedPrefKey(dialog_id, topicId), true))) {
                 notifyDisabled = true;
             }
 

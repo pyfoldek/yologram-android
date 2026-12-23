@@ -24,6 +24,26 @@ start updated
 adb uninstall $PKG
 adb install --abi arm64-v8a "$NEW" || exit 1
 start clean
+# Yologram's own screens with made-up data: only the .beta build has the preview activity
+BETA=$PKG.beta
+adb root >/dev/null; sleep 4; adb wait-for-device
+adb install --abi arm64-v8a "$(find beta -name '*.apk' | head -1)" || exit 1
+adb shell am start -n $BETA/org.telegram.ui.YologramPreviewActivity --es screen tiles >/dev/null; sleep 20 # the first start compiles
+for lang in en ru; do
+  adb shell cmd locale set-app-locales $BETA --locales $lang
+  for screen in tiles tools stats highlights remind; do
+    adb shell am force-stop $BETA
+    adb logcat -c
+    adb shell am start -n $BETA/org.telegram.ui.YologramPreviewActivity --es screen $screen >/dev/null
+    sleep 9
+    adb exec-out screencap -p > "smoke/preview-$lang-$screen.png"
+    adb logcat -d > smoke/preview.log
+    if grep -A25 "FATAL EXCEPTION" smoke/preview.log; then echo "CRASH in preview $screen"; exit 1; fi
+    adb shell pidof $BETA >/dev/null || { echo "preview $screen did not start"; tail -60 smoke/preview.log; exit 1; }
+  done
+done
+adb shell am force-stop $BETA
+start clean-again
 # the login screen, then random taps inside the app
 SIZE=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1)
 adb shell input tap $(( ${SIZE%x*} / 2 )) $(( ${SIZE#*x} * 88 / 100 ))

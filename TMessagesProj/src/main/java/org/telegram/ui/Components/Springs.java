@@ -59,6 +59,16 @@ public class Springs {
         a.animateToFinalPosition(pressed ? sunk : 1f);
     }
 
+    /** Brings a view in from slightly below; order delays the parts of one screen after each other. */
+    public static void appear(View view, int order) {
+        if (!enabled()) {
+            return;
+        }
+        view.setAlpha(0f);
+        view.setTranslationY(AndroidUtilities.dp(28));
+        view.animate().alpha(1f).translationY(0f).setStartDelay(60 + 35L * order).setDuration(420).setInterpolator(new android.view.animation.OvershootInterpolator(1.1f)).start();
+    }
+
     /** Press feedback for a view that handles its own clicks. */
     @SuppressWarnings("ClickableViewAccessibility")
     public static <T extends View> T pressable(T view) {

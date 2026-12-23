@@ -92,12 +92,13 @@ class H(BaseHTTPRequestHandler):
         return (int(m.group(1)), m.group(2) or "") if m else (None, None)
 
     def update(self, path):
-        if path == "/update/latest.json":
-            p = os.path.join(UPDATES, "latest.json")
+        # the .beta app is another package, so it has files of its own
+        if path in ("/update/latest.json", "/update/latest-beta.json"):
+            p = os.path.join(UPDATES, os.path.basename(path))
             if not os.path.exists(p): return self.send(404)
             return self.send(200, open(p, "rb").read())
-        if path == "/update/app.apk":
-            p = os.path.join(UPDATES, "app.apk")
+        if path in ("/update/app.apk", "/update/app-beta.apk"):
+            p = os.path.join(UPDATES, os.path.basename(path))
             if not os.path.exists(p): return self.send(404)
             size = os.path.getsize(p)
             self.send_response(200)

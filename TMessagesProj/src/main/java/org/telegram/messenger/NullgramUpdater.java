@@ -55,6 +55,11 @@ public class NullgramUpdater {
         return BuildVars.BUILD_VERSION_STRING;
     }
 
+    /** The .beta app is another package: the main build would not install over it. */
+    private static String file(String name, String extension) {
+        return "/update/" + name + (ApplicationLoader.applicationContext.getPackageName().endsWith(".beta") ? "-beta" : "") + extension;
+    }
+
     private static File apkFile() {
         final File dir = new File(ApplicationLoader.getFilesDirFixed(), "cache");
         dir.mkdirs();
@@ -71,7 +76,7 @@ public class NullgramUpdater {
             boolean upToDate = false;
             String error = null;
             try {
-                final HttpURLConnection c = (HttpURLConnection) new URL(NullgramSync.BASE + "/update/latest.json").openConnection();
+                final HttpURLConnection c = (HttpURLConnection) new URL(NullgramSync.BASE + file("latest", ".json")).openConnection();
                 c.setConnectTimeout(8000);
                 c.setReadTimeout(15000);
                 final int code = c.getResponseCode();
@@ -111,7 +116,7 @@ public class NullgramUpdater {
             final File out = apkFile();
             try {
                 if (!(out.exists() && info.sha256.equalsIgnoreCase(sha256(out)))) {
-                    final HttpURLConnection c = (HttpURLConnection) new URL(NullgramSync.BASE + "/update/app.apk").openConnection();
+                    final HttpURLConnection c = (HttpURLConnection) new URL(NullgramSync.BASE + file("app", ".apk")).openConnection();
                     c.setConnectTimeout(8000);
                     c.setReadTimeout(30000);
                     if (c.getResponseCode() != 200) {
